@@ -1,0 +1,24 @@
+# dados locais (sessões, ranking com contatos) — nunca versionar
+data/
+*.sqlite3
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# modelos e pesos grandes (ficam no notebook ou num release)
+*.gguf
+*.pt
+*.onnx
+ml/runs/
+coach/outputs/
+
+# segredos
+.env
+.env.*

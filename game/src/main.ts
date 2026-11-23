@@ -1,0 +1,253 @@
+import * as THREE from 'three';
+import { Alvos } from './alvos';
+import { DEG } from './angulos';
+import { api, ErroApi, online, type Jogador } from './api';
+import { criarArena } from './arena';
+import { som } from './audio';
+import { JOGO, type Modo } from './config';
+import { Mira } from './mira';
+import { Partida, type ResultadoPartida } from './partida';
+
+// ------------------------------------------------------------------ cena 3D
+const palco = document.getElementById('palco')!;
+// ?qualidade=baixa: sem antialias e com meia resolução (máquinas fracas e testes automatizados)
+const qualidadeBaixa = new URLSearchParams(location.search).get('qualidade') === 'baixa';
+const renderer = new THREE.WebGLRenderer({ antialias: !qualidadeBaixa, powerPreference: 'high-performance' });
+renderer.setPixelRatio(qualidadeBaixa ? 0.5 : Math.min(window.devicePixelRatio, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+palco.appendChild(renderer.domElement);
+
+const cena = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(fovVertical(JOGO.fov), window.innerWidth / window.innerHeight, 0.05, 200);
+const olho = new THREE.Vector3(0, JOGO.alturaOlhos, 0);
+camera.position.copy(olho);
+camera.rotation.order = 'YXZ';
+criarArena(cena);
+
+const alvos = new Alvos(cena, olho);
+void alvos.carregarModelos();
+const mira = new Mira(renderer.domElement);
+const partida = new Partida(camera, mira, alvos);
+
+/** FOV horizontal (padrão dos jogos) -> FOV vertical do Three.js, conforme a proporção da tela. */
+function fovVertical(fovH: number): number {
+  const aspecto = window.innerWidth / window.innerHeight;
+  return (2 * Math.atan(Math.tan((fovH * DEG) / 2) / aspecto)) / DEG;
+}
+
+window.addEventListener('resize', () => {
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.fov = fovVertical(JOGO.fov);
+  camera.updateProjectionMatrix();
+});
+
+function loop(agora: number): void {
+  partida.tick(agora);
+  camera.rotation.set(mira.pitch * DEG, mira.yaw * DEG, 0);
+  renderer.render(cena, camera);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ------------------------------------------------------------------ UI
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const telas = ['menu', 'cadastro', 'pronto', 'contagem', 'pausa', 'resultado'];
+function mostrar(id: string | null): void {
+  for (const t of telas) $(t).classList.toggle('oculto', t !== id);
+}
+function toast(msg: string): void {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.remove('oculto');
+  window.setTimeout(() => el.classList.add('oculto'), 4000);
+}
+
+interface Pendente { modo: Modo; ranqueado: boolean; jogador?: Jogador }
+let pendente: Pendente | null = null;
+let servidorOnline = false;
+
+async function checarServidor(): Promise<void> {
+  servidorOnline = await online();
+  $('status-servidor').textContent = servidorOnline
+    ? 'IA conectada: as partidas são analisadas e contam para o ranking.'
+    : 'Backend offline: treino local, sem ranking e sem análises.';
+}
+void checarServidor();
+
+document.body.addEventListener('click', (e) => {
+  const acao = (e.target as HTMLElement).closest<HTMLElement>('[data-acao]')?.dataset.acao;
+  if (!acao) return;
+  switch (acao) {
+    case 'ranqueado':
+      if (!servidorOnline) return toast('A ranqueada precisa do backend ligado.');
+      mostrar('cadastro');
+      break;
+    case 'treino-flick': prepararTreino('flick'); break;
+    case 'treino-refem': prepararTreino('refem'); break;
+    case 'voltar': case 'menu': mostrar('menu'); void checarServidor(); break;
+    case 'de-novo': prepararTreino(pendente?.modo === 'flick' ? 'flick' : 'refem'); break;
+    case 'comecar': void comecar(); break;
+    case 'voltar-jogo': void mira.travar(); break;
+  }
+});
+
+$('sens').addEventListener('change', (e) => {
+  const v = parseFloat((e.target as HTMLInputElement).value);
+  if (v > 0) mira.sens = v;
+});
+
+$('form-cadastro').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target as HTMLFormElement);
+  const dados = {
+    apelido: String(f.get('apelido')).trim(),
+    nome: String(f.get('nome')).trim(),
+    contato: String(f.get('contato')).trim(),
+    rank_declarado: String(f.get('rank_declarado')),
+    consentimento: f.get('consentimento') === 'on',
+  };
+  try {
+    const jogador = await api.cadastrar(dados);
+    pendente = { modo: 'refem', ranqueado: true, jogador };
+  } catch (err) {
+    const d = err instanceof ErroApi ? (err.detalhe as Record<string, unknown>) : null;
+    if (d?.erro === 'contato_ja_cadastrado') {
+      if (!d.ranqueado_disponivel) return toast(`${d.apelido} já usou a tentativa ranqueada.`);
+      pendente = { modo: 'refem', ranqueado: true, jogador: { player_id: String(d.player_id), apelido: String(d.apelido), ranqueado_disponivel: true } };
+    } else {
+      return toast('Não foi possível cadastrar. Confira os dados.');
+    }
+  }
+  $('pronto-titulo').textContent = `Ranqueada · ${pendente.jogador!.apelido}`;
+  $('regra-refem').classList.remove('oculto');
+  mostrar('pronto');
+});
+
+function prepararTreino(modo: Modo): void {
+  pendente = { modo, ranqueado: false };
+  $('pronto-titulo').textContent = modo === 'flick' ? 'Treino · Flick' : 'Treino · Refém';
+  $('regra-refem').classList.toggle('oculto', modo !== 'refem');
+  mostrar('pronto');
+}
+
+async function comecar(): Promise<void> {
+  if (!pendente) return;
+  await mira.travar();
+  let sessionId: string | null = null;
+  let seed = Math.floor(Math.random() * 2 ** 31);
+  let duracaoS = 30;
+  let modo = pendente.modo;
+  if (servidorOnline) {
+    try {
+      const s = await api.novaSessao({ player_id: pendente.jogador?.player_id, modo, ranqueado: pendente.ranqueado });
+      ({ session_id: sessionId, seed, duracao_s: duracaoS, modo } = s);
+    } catch (err) {
+      document.exitPointerLock();
+      mostrar('menu');
+      return toast(err instanceof ErroApi && err.status === 409 ? 'Tentativa ranqueada já usada.' : 'Erro ao criar a partida.');
+    }
+  }
+  await contagem();
+  mostrar(null);
+  $('hud').classList.remove('oculto');
+  $('mira-centro').classList.remove('oculto');
+  $('hud-modo').textContent = pendente.ranqueado ? `Ranqueada · ${pendente.jogador!.apelido}` : `Treino · ${modo}`;
+  const res = await partida.iniciar({ sessionId, modo, seed, duracaoS, ranqueado: pendente.ranqueado });
+  $('hud').classList.add('oculto');
+  $('mira-centro').classList.add('oculto');
+  document.exitPointerLock();
+  await mostrarResultado(res);
+}
+
+function contagem(): Promise<void> {
+  mostrar('contagem');
+  return new Promise((ok) => {
+    let n = 3;
+    const passo = () => {
+      if (n === 0) { som.largada(); ok(); return; }
+      $('contagem-num').textContent = String(n--);
+      som.contagem();
+      window.setTimeout(passo, 600);
+    };
+    passo();
+  });
+}
+
+partida.ouvinte = (ev, p, restante) => {
+  if (ev === 'tick') {
+    $('hud-tempo').textContent = (restante / 1000).toFixed(1);
+    $('hud-score').textContent = String(p.score);
+    $('hud-prec').textContent = p.tiros ? `${Math.round(p.precisao * 100)}%` : '—';
+  } else if (ev === 'refem') {
+    const f = $('flash');
+    f.classList.add('refem');
+    window.setTimeout(() => f.classList.remove('refem'), 30);
+  }
+};
+
+document.addEventListener('pointerlockchange', () => {
+  if (!partida.ativa) return;
+  if (mira.travado) mostrar(null);
+  else mostrar('pausa');
+});
+
+async function mostrarResultado(res: ResultadoPartida): Promise<void> {
+  const srv = res.servidor as { score: number; stats: Record<string, number | null>; analises: Record<string, unknown> } | null;
+  const score = srv?.score ?? res.local.score;
+  const st = srv?.stats;
+  $('res-titulo').textContent = pendente?.ranqueado ? 'Resultado da ranqueada' : 'Resultado do treino';
+  $('res-score').textContent = String(score);
+  const prec = st?.precisao ?? res.local.precisao;
+  const reacao = st?.reacao_media_ms ?? res.local.reacaoMediaMs;
+  const itens: [string, string][] = [
+    ['Acertos', String(st?.acertos ?? res.local.acertos)],
+    ['Precisão', `${Math.round((prec ?? 0) * 100)}%`],
+    ['Reação média', reacao ? `${Math.round(reacao)} ms` : '—'],
+    ['Reféns atingidos', String(st?.acertos_refem ?? res.local.acertosRefem)],
+  ];
+  if (st) {
+    itens.push(
+      ['Erro médio', st.erro_medio_graus != null ? `${st.erro_medio_graus.toFixed(2)}°` : '—'],
+      ['Overshoot', st.overshoot_taxa != null ? `${Math.round(st.overshoot_taxa * 100)}%` : '—'],
+      ['Vel. de pico', st.vel_pico_media != null ? `${Math.round(st.vel_pico_media)}°/s` : '—'],
+      ['Alvos perdidos', String(st.timeouts ?? 0)],
+    );
+  }
+  $('res-stats').innerHTML = itens.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+
+  const an = (srv?.analises ?? {}) as Record<string, Record<string, unknown> | null>;
+  const ia: [string, string][] = [
+    ['Rank estimado (MLP)', an.rank ? String(an.rank.faixa) : 'em treinamento'],
+    ['Anti-cheat (LSTM)', an.anticheat ? `${Math.round(Number(an.anticheat.p_humano) * 100)}% humano` : 'em treinamento'],
+    ['Diagnóstico da mira (CNN)', an.mira ? String(an.mira.padrao) : 'em treinamento'],
+    ['Coach (SLM)', an.coach ? String(an.coach.texto) : 'em treinamento'],
+  ];
+  $('res-ia').innerHTML = ia.map(([k]) => `<div class="ia"><span>${k}</span><b></b></div>`).join('');
+  $('res-ia').querySelectorAll('b').forEach((b, i) => { b.textContent = ia[i][1]; });
+
+  $('res-ranking').textContent = '';
+  if (pendente?.ranqueado && servidorOnline) {
+    try {
+      const top = await api.ranking(100);
+      const sid = (srv as unknown as { session_id?: string })?.session_id;
+      const linha = top.find((l) => l.apelido === pendente!.jogador!.apelido && (!sid || l.session_id === sid));
+      $('res-ranking').textContent = linha ? `Posição no ranking: ${linha.pos}º (validação pela equipe pendente)` : '';
+    } catch { /* sem ranking */ }
+  }
+  mostrar('resultado');
+}
+
+// Controle virtual: usado pelo bot de visão e pelos testes automatizados.
+declare global { interface Window { neuroaim: unknown } }
+window.neuroaim = {
+  girar: (dx: number, dy: number) => mira.girar(dx, dy),
+  atirar: () => partida.atirar(),
+  estado: () => ({ yaw: mira.yaw, pitch: mira.pitch, ativa: partida.ativa, alvos: alvos.lista().map(({ id, classe, yaw, pitch }) => ({ id, classe, yaw, pitch })) }),
+  iniciarTreino: (modo: Modo = 'refem', seed = 1, duracaoS = 30) => {
+    mostrar(null);
+    $('hud').classList.remove('oculto');
+    $('mira-centro').classList.remove('oculto');
+    return partida.iniciar({ sessionId: null, modo, seed, duracaoS, ranqueado: false });
+  },
+};

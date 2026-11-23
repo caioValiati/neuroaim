@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuroAim · Telão</title>
+  <style>
+    :root { --bg: #0b0f17; --painel: #111827; --borda: #24314a; --texto: #e8eefc; --fraco: #8ea0bf; --acento: #00e5a0; --ouro: #ffcf4a; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--texto); font-family: "Segoe UI", system-ui, sans-serif; padding: 32px; }
+    header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 24px; }
+    h1 { margin: 0; font-size: 42px; letter-spacing: .06em; }
+    h1 span { color: var(--acento); }
+    #conexao { color: var(--fraco); font-size: 14px; }
+    main { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; }
+    section { background: var(--painel); border: 1px solid var(--borda); border-radius: 16px; padding: 20px 24px; }
+    h2 { margin: 0 0 12px; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: var(--fraco); }
+    table { width: 100%; border-collapse: collapse; font-size: 22px; font-variant-numeric: tabular-nums; }
+    td { padding: 10px 6px; border-bottom: 1px solid var(--borda); }
+    td.pos { width: 56px; color: var(--fraco); font-weight: 700; }
+    td.score { text-align: right; font-weight: 800; color: var(--acento); }
+    td.det { text-align: right; color: var(--fraco); font-size: 15px; width: 160px; }
+    tr.top1 td.pos { color: var(--ouro); }
+    tr.novo { animation: brilho 2.5s ease-out; }
+    @keyframes brilho { from { background: rgba(0, 229, 160, .25); } to { background: transparent; } }
+    .vazio { color: var(--fraco); font-size: 18px; }
+    #ao-vivo { font-size: 20px; line-height: 1.6; }
+    #ao-vivo b { color: var(--acento); }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header><h1>NEURO<span>//</span>AIM · Ranking</h1><span id="conexao">conectando…</span></header>
+  <main>
+    <section><h2>Top 10 · ranqueada</h2><table id="ranking"><tbody></tbody></table><p class="vazio" id="vazio">Ninguém jogou ainda. Seja o primeiro!</p></section>
+    <section><h2>Agora no estande</h2><div id="ao-vivo" class="vazio">Aguardando partida…</div></section>
+  </main>
+  <script>
+    const wsUrl = location.origin.replace(/^http/, 'ws') + '/ws/telao';
+    let anteriores = new Set();
+    function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+    function ranking(top) {
+      document.getElementById('vazio').style.display = top.length ? 'none' : 'block';
+      const atuais = new Set(top.map(l => l.session_id));
+      document.querySelector('#ranking tbody').innerHTML = top.map(l => `
+        <tr class="${l.pos === 1 ? 'top1' : ''} ${anteriores.size && !anteriores.has(l.session_id) ? 'novo' : ''}">
+          <td class="pos">${l.pos}º</td><td>${esc(l.apelido)}</td>
+          <td class="det">${Math.round((l.precisao || 0) * 100)}% · ${l.reacao_ms ? Math.round(l.reacao_ms) + ' ms' : '—'}</td>
+          <td class="score">${l.score}</td></tr>`).join('');
+      anteriores = atuais;
+    }
+    function conectar() {
+      const ws = new WebSocket(wsUrl);
+      ws.onopen = () => { document.getElementById('conexao').textContent = 'ao vivo'; };
+      ws.onclose = () => { document.getElementById('conexao').textContent = 'reconectando…'; setTimeout(conectar, 1500); };
+      ws.onmessage = (ev) => {
+        const m = JSON.parse(ev.data);
+        const el = document.getElementById('ao-vivo');
+        if (m.tipo === 'ranking') ranking(m.top);
+        else if (m.tipo === 'sessao_ao_vivo') {
+          el.className = '';
+          el.innerHTML = `<b>${esc(m.apelido || 'Treino')}</b> jogando · ${m.acertos}/${m.tiros} acertos · ${(m.t / 1000).toFixed(0)} s`;
+        } else if (m.tipo === 'resultado') {
+          el.className = '';
+          el.innerHTML = `<b>${esc(m.apelido || 'Treino')}</b> terminou com <b>${m.score}</b> pontos · precisão ${Math.round((m.stats.precisao || 0) * 100)}%`;
+        }
+      };
+    }
+    conectar();
+  </script>
+</body>
+</html>
