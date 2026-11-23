@@ -13,6 +13,7 @@ export interface ConfigPartida {
   seed: number;
   duracaoS: number;
   ranqueado: boolean;
+  escalaAlvo?: number;        // treino sugerido pelo coach (0.6 a 1.6)
 }
 
 export interface Placar {
@@ -52,6 +53,9 @@ export class Partida {
     return this.rodando;
   }
 
+  /** Recebe a dica do coach, que chega depois do resultado. */
+  aoCoach: ((c: Record<string, unknown>) => void) | null = null;
+
   iniciar(cfg: ConfigPartida): Promise<ResultadoPartida> {
     this.cfg = cfg;
     this.rng = criarRng(cfg.seed);
@@ -66,7 +70,7 @@ export class Partida {
     this.rodando = true;
 
     if (cfg.sessionId) {
-      this.telemetria.conectar(cfg.sessionId);
+      this.telemetria.conectar(cfg.sessionId, (c) => this.aoCoach?.(c));
       this.telemetria.evento({
         tipo: 'inicio', modo: cfg.modo, fov: JOGO.fov, sens: this.mira.sens,
         graus_por_contagem: JOGO.grausPorContagem,
@@ -136,7 +140,7 @@ export class Partida {
     const yaw = entre(this.rng, -A.yawMax, A.yawMax);
     const pitch = entre(this.rng, A.pitchMin, A.pitchMax);
     const dist = entre(this.rng, A.distMin, A.distMax);
-    this.atual = this.alvos.criar(classe, yaw, pitch, dist, t);
+    this.atual = this.alvos.criar(classe, yaw, pitch, dist, t, this.cfg.escalaAlvo ?? 1);
     this.telemetria.evento({
       tipo: 'spawn', t: r1(t), alvo: this.atual.id, classe,
       yaw: r3(yaw), pitch: r3(pitch), dist: r3(dist), raio_graus: r3(this.atual.raioGraus),
@@ -166,7 +170,7 @@ export class Partida {
     let servidor: Record<string, unknown> | null = null;
     if (this.cfg.sessionId) {
       servidor = await this.telemetria.finalizar(t, this.placar.score);
-      this.telemetria.fechar();
+      this.telemetria.fecharDepois(15000);   // espera a dica do coach chegar
     }
     this.fimResolver?.({ local: { ...this.placar }, servidor });
   }

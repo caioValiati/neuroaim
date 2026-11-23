@@ -16,9 +16,14 @@ dist/
 *.gguf
 *.pt
 *.onnx
+!ml/modelos/*.onnx
+!game/public/models/*.onnx
+game/public/ort/
 ml/runs/
 coach/outputs/
 
 # segredos
 .env
 .env.*
+runs/
+coach/dados/bruto_falso.jsonl

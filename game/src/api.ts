@@ -33,6 +33,6 @@ export interface LinhaRanking { pos: number; apelido: string; session_id: string
 export const api = {
   cadastrar: (d: { apelido: string; nome: string; contato: string; rank_declarado: string; consentimento: boolean }) =>
     req<Jogador>('/api/players', d),
-  novaSessao: (d: { player_id?: string; modo?: Modo; ranqueado: boolean }) => req<Sessao>('/api/sessions', d),
+  novaSessao: (d: { player_id?: string; modo?: Modo; ranqueado: boolean; duracao_s?: number; bot?: boolean }) => req<Sessao>('/api/sessions', d),
   ranking: (limite = 100) => req<LinhaRanking[]>(`/api/leaderboard?limite=${limite}`),
 };

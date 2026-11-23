@@ -1,0 +1,14 @@
+# Coach do NeuroAim no Ollama.
+# 1) Coloque o .gguf baixado do Colab nesta pasta com o nome abaixo.
+# 2) Copie o template oficial do Qwen3 (ele já sabe lidar com ferramentas):
+#      ollama pull qwen3:4b
+#      ollama show qwen3:4b --template > template.txt
+#    e cole o conteúdo de template.txt entre as aspas triplas de TEMPLATE abaixo.
+# 3) ollama create neuroaim-coach -f Modelfile
+FROM ./neuroaim-coach-Q4_K_M.gguf
+
+TEMPLATE """COLE_AQUI_O_TEMPLATE_DO_QWEN3"""
+
+PARAMETER temperature 0.4
+PARAMETER num_ctx 4096
+PARAMETER stop "<|im_end|>"

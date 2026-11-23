@@ -160,3 +160,66 @@ def _interp(grade: list[float], xs: list[float], ys: list[float], angular: bool 
             w = (g - x0) / (x1 - x0)
             out.append(ys[j] + w * (ys[j + 1] - ys[j]))
     return out
+
+
+FEATURES_RANK = [
+    "precisao", "reacao_media_ms", "reacao_dp_ms", "erro_medio_graus", "vies_yaw", "vies_pitch",
+    "overshoot_taxa", "vel_pico_media", "cliques_por_alvo", "kps", "timeouts", "acertos_refem",
+]
+_PADRAO_FEATURE = {"reacao_media_ms": 1600.0, "reacao_dp_ms": 0.0, "erro_medio_graus": 3.0, "vel_pico_media": 0.0,
+                   "overshoot_taxa": 0.0, "cliques_por_alvo": 0.0, "vies_yaw": 0.0, "vies_pitch": 0.0}
+
+
+def vetor_rank(stats: dict) -> list[float]:
+    """Vetor de entrada do MLP de rank (mesma ordem no treino e na inferência)."""
+    return [float(stats.get(k) if stats.get(k) is not None else _PADRAO_FEATURE.get(k, 0.0)) for k in FEATURES_RANK]
+
+
+def pontos_primario(eventos: list[dict]) -> list[tuple[float, float]]:
+    """Onde a mira parou ao fim do PRIMEIRO movimento de cada flick, relativo ao alvo.
+
+    Coordenadas alinhadas ao movimento e divididas pela distância do flick:
+    x = +0.15 significa que o primeiro movimento passou 15% além do centro do alvo;
+    x = -0.15, que parou 15% antes. y = desvio perpendicular.
+    """
+    amostras = _amostras(eventos)
+    spawns = {e["alvo"]: e for e in eventos if e.get("tipo") == "spawn"}
+    fins = {e["alvo"]: e["t"] for e in eventos if e.get("tipo") == "despawn"}
+    pontos = []
+    for alvo, sp in spawns.items():
+        if sp.get("classe") != "inimigo" or alvo not in fins:
+            continue
+        jan = _janela(amostras, sp["t"], fins[alvo])
+        antes = [s for s in amostras if s[0] <= sp["t"]]
+        if len(jan) < 4:
+            continue
+        y0, p0 = (antes[-1][3], antes[-1][4]) if antes else (jan[0][3], jan[0][4])
+        vy, vp = wrap180(sp["yaw"] - y0), sp["pitch"] - p0
+        D = math.hypot(vy, vp)
+        if D < 3 * sp.get("raio_graus", 1.0):
+            continue                       # alvo muito perto: não é um flick
+        vel = [dist_ang(b[3], b[4], a[3], a[4]) / max(b[0] - a[0], 0.5) for a, b in zip(jan, jan[1:])]
+        pico = max(range(len(vel)), key=vel.__getitem__)
+        fim = next((k for k in range(pico, len(vel)) if vel[k] < 0.15 * vel[pico]), len(vel) - 1)
+        s = jan[fim + 1]
+        ey, ep = wrap180(s[3] - sp["yaw"]), s[4] - sp["pitch"]
+        ux, uy = vy / D, vp / D
+        pontos.append(((ey * ux + ep * uy) / D, (-ey * uy + ep * ux) / D))
+    return pontos
+
+
+def mapa_calor(eventos: list[dict], tam: int = 64, alcance: float = 0.4) -> list[list[float]]:
+    """Mapa de calor dos fins de primeiro movimento (ver pontos_primario).
+
+    Centro da imagem = centro do alvo; direita = passou do alvo; esquerda = não chegou.
+    """
+    grade = [[0.0] * tam for _ in range(tam)]
+    sigma = tam / 28
+    for ax, ay in pontos_primario(eventos):
+        cx = (ax / alcance + 1) / 2 * (tam - 1)
+        cy = (1 - (ay / alcance + 1) / 2) * (tam - 1)
+        for gy in range(max(0, int(cy - 3 * sigma)), min(tam, int(cy + 3 * sigma) + 2)):
+            for gx in range(max(0, int(cx - 3 * sigma)), min(tam, int(cx + 3 * sigma) + 2)):
+                grade[gy][gx] += math.exp(-((gx - cx) ** 2 + (gy - cy) ** 2) / (2 * sigma * sigma))
+    maximo = max(max(l) for l in grade) or 1.0
+    return [[math.sqrt(v / maximo) for v in l] for l in grade]

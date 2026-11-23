@@ -1,0 +1,180 @@
+"""Coach agente do NeuroAim.
+
+Fluxo ("code agency", artigo da NVIDIA): o controlador chama o coach ao fim da rodada com as
+estatísticas já injetadas; o SLM decide quais ferramentas consultar (até MAX_FERRAMENTAS) e
+termina chamando set_next_drill. Se o Ollama não estiver rodando, se o JSON vier inválido ou se
+passar do tempo limite, o coach por regras responde no lugar. O estande nunca fica sem coach.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+
+import httpx
+
+OLLAMA_URL = os.getenv("NEUROAIM_OLLAMA", "http://localhost:11434")
+MODELO = os.getenv("NEUROAIM_COACH_MODELO", "neuroaim-coach")
+TIMEOUT_S = float(os.getenv("NEUROAIM_COACH_TIMEOUT", "6"))
+MAX_FERRAMENTAS = 3
+
+SYSTEM = (
+    "Você é o Coach do NeuroAim, um treinador brasileiro de e-sports, direto e bem-humorado, nunca ofensivo. "
+    "Ao fim de cada rodada, consulte as ferramentas que precisar (no máximo 3), depois chame set_next_drill "
+    "com o próximo treino e responda em no máximo 3 frases curtas, em português, falando com o jogador. "
+    "Use só números que vieram das estatísticas ou das ferramentas. Fale apenas de mira e do jogo."
+)
+
+DRILL_PADRAO = {"modo": "flick", "tamanho_alvo": 1.0, "velocidade": 0, "duracao_s": 30}
+
+FERRAMENTAS = [
+    {"type": "function", "function": {
+        "name": "get_rank", "description": "Faixa de rank estimada pelo MLP a partir das métricas da rodada.",
+        "parameters": {"type": "object", "properties": {}, "required": []}}},
+    {"type": "function", "function": {
+        "name": "anticheat_verdict", "description": "Probabilidade de o jogador ser humano, segundo a LSTM anti-cheat.",
+        "parameters": {"type": "object", "properties": {}, "required": []}}},
+    {"type": "function", "function": {
+        "name": "diagnose_heatmap", "description": "Padrão de erro da mira (CNN sobre o mapa de calor dos cliques).",
+        "parameters": {"type": "object", "properties": {}, "required": []}}},
+    {"type": "function", "function": {
+        "name": "compare_with_bot", "description": "Diferença de reação e precisão em relação ao bot de visão.",
+        "parameters": {"type": "object", "properties": {}, "required": []}}},
+    {"type": "function", "function": {
+        "name": "set_next_drill", "description": "Define o próximo treino que o jogo vai carregar.",
+        "parameters": {"type": "object", "properties": {
+            "modo": {"type": "string", "enum": ["flick", "refem"]},
+            "tamanho_alvo": {"type": "number", "description": "Multiplicador do tamanho do alvo, de 0.6 a 1.6"},
+            "velocidade": {"type": "number", "description": "0 (parado) a 1 (rápido); reservado para tracking"},
+            "duracao_s": {"type": "integer", "description": "15 a 60"},
+        }, "required": ["modo", "tamanho_alvo", "duracao_s"]}}},
+]
+
+# Referência do bot de visão (atualizada quando o bot for medido no jogo)
+BOT_REF = {"reacao_media_ms": 320.0, "precisao": 0.95}
+
+
+def resultados_ferramentas(stats: dict, analises: dict) -> dict:
+    """O que cada ferramenta devolve para esta rodada (o backend já calculou tudo)."""
+    return {
+        "get_stats": stats,
+        "get_rank": analises.get("rank") or {"faixa": None, "obs": "modelo ainda não disponível"},
+        "anticheat_verdict": analises.get("anticheat") or {"p_humano": None, "obs": "modelo ainda não disponível"},
+        "diagnose_heatmap": analises.get("mira") or {"padrao": None, "obs": "modelo ainda não disponível"},
+        "compare_with_bot": {
+            "dif_reacao_ms": None if stats.get("reacao_media_ms") is None else round(stats["reacao_media_ms"] - BOT_REF["reacao_media_ms"]),
+            "dif_precisao": round(stats.get("precisao", 0) - BOT_REF["precisao"], 3),
+        },
+    }
+
+
+def validar_drill(d: dict) -> dict:
+    try:
+        return {
+            "modo": d.get("modo") if d.get("modo") in ("flick", "refem") else "flick",
+            "tamanho_alvo": round(min(1.6, max(0.6, float(d.get("tamanho_alvo", 1.0)))), 2),
+            "velocidade": round(min(1.0, max(0.0, float(d.get("velocidade", 0)))), 2),
+            "duracao_s": int(min(60, max(15, int(d.get("duracao_s", 30))))),
+        }
+    except (TypeError, ValueError):
+        return dict(DRILL_PADRAO)
+
+
+def treinar_por_regras(stats: dict, analises: dict) -> dict:
+    """Coach de reserva: escolhe o ponto mais fraco e um treino para ele."""
+    prec = stats.get("precisao") or 0
+    reac = stats.get("reacao_media_ms")
+    over = stats.get("overshoot_taxa")
+    padrao = (analises.get("mira") or {}).get("padrao")
+    faixa = (analises.get("rank") or {}).get("faixa")
+    abertura = f"Rank estimado: {faixa}. " if faixa else ""
+
+    p_humano = (analises.get("anticheat") or {}).get("p_humano")
+    if p_humano is not None and p_humano < 0.5:
+        texto = (f"O anti-cheat te deu só {round(p_humano * 100)}% de chance de ser humano: movimentos rápidos e retos demais. "
+                 "Se foi você mesmo, parabéns pelo reflexo; a equipe vai revisar o replay.")
+        return {"texto": abertura + texto, "drill": validar_drill({"modo": "refem", "tamanho_alvo": 1.0, "duracao_s": 30}),
+                "fonte": "regras", "ferramentas": []}
+    if stats.get("acertos_refem", 0) > 0:
+        texto = f"Você acertou {stats['acertos_refem']} refém(ns): cada um custa 300 pontos. Antes de atirar, confirme a cor do alvo; vamos treinar isso agora."
+        drill = {"modo": "refem", "tamanho_alvo": 1.0, "duracao_s": 30}
+    elif padrao == "passa_do_alvo" or (over is not None and over >= 0.45):
+        pct = f"{round(over * 100)}% dos seus flicks" if over is not None else "Vários flicks"
+        texto = f"{pct} passaram do alvo. Desacelere no fim do movimento e deixe a mira 'pousar'; vou diminuir os alvos para treinar o ajuste fino."
+        drill = {"modo": "flick", "tamanho_alvo": 0.8, "duracao_s": 30}
+    elif padrao == "nao_chega":
+        texto = "Seus flicks estão parando antes do alvo. Confie mais no primeiro movimento; alvos maiores para soltar o braço."
+        drill = {"modo": "flick", "tamanho_alvo": 1.3, "duracao_s": 30}
+    elif prec < 0.7:
+        texto = f"Precisão de {round(prec * 100)}%: você está atirando antes de a mira estabilizar. Um tiro certo vale mais que dois rápidos."
+        drill = {"modo": "flick", "tamanho_alvo": 1.2, "duracao_s": 30}
+    elif reac is not None and reac > 750:
+        texto = f"Mira boa, mas a reação média foi de {round(reac)} ms. Agora o foco é velocidade: alvos maiores, tiro assim que enxergar."
+        drill = {"modo": "flick", "tamanho_alvo": 1.3, "duracao_s": 30}
+    else:
+        texto = f"Rodada sólida: {round(prec * 100)}% de precisão. Hora de subir a dificuldade com alvos menores."
+        drill = {"modo": "flick", "tamanho_alvo": 0.75, "duracao_s": 30}
+    return {"texto": abertura + texto, "drill": validar_drill(drill), "fonte": "regras", "ferramentas": []}
+
+
+def _mensagem_rodada(stats: dict, pergunta: str | None) -> str:
+    msg = "A rodada terminou. get_stats: " + json.dumps(stats, ensure_ascii=False)
+    if pergunta:
+        msg += f"\nPergunta do jogador: {pergunta}"
+    return msg
+
+
+def treinar(stats: dict, analises: dict, pergunta: str | None = None) -> dict:
+    """Tenta o SLM via Ollama com tool calling; cai para as regras em qualquer falha."""
+    inicio = time.monotonic()
+    resultados = resultados_ferramentas(stats, analises)
+    mensagens = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": _mensagem_rodada(stats, pergunta)}]
+    usadas: list[str] = []
+    drill = None
+    try:
+        with httpx.Client(timeout=TIMEOUT_S) as cli:
+            for _ in range(MAX_FERRAMENTAS + 2):
+                restante = TIMEOUT_S - (time.monotonic() - inicio)
+                if restante <= 0:
+                    raise TimeoutError
+                r = cli.post(f"{OLLAMA_URL}/api/chat", timeout=restante, json={
+                    "model": MODELO, "messages": mensagens, "tools": FERRAMENTAS, "stream": False,
+                    "think": False, "options": {"temperature": 0.4, "num_predict": 220},
+                })
+                r.raise_for_status()
+                msg = r.json()["message"]
+                mensagens.append(msg)
+                chamadas = msg.get("tool_calls") or []
+                if not chamadas:
+                    texto = _limpar(msg.get("content", ""))
+                    if not texto:
+                        raise ValueError("resposta vazia")
+                    return {"texto": texto, "drill": validar_drill(drill or DRILL_PADRAO), "fonte": "slm",
+                            "ferramentas": usadas, "ms": round((time.monotonic() - inicio) * 1000)}
+                for c in chamadas:
+                    nome = c["function"]["name"]
+                    args = c["function"].get("arguments") or {}
+                    if isinstance(args, str):
+                        args = json.loads(args)
+                    usadas.append(nome)
+                    if nome == "set_next_drill":
+                        drill = args
+                        conteudo = {"ok": True}
+                    elif nome in resultados and len(usadas) <= MAX_FERRAMENTAS + 1:
+                        conteudo = resultados[nome]
+                    else:
+                        conteudo = {"erro": "ferramenta indisponível ou limite atingido"}
+                    mensagens.append({"role": "tool", "tool_name": nome, "content": json.dumps(conteudo, ensure_ascii=False)})
+    except Exception:
+        pass
+    r = treinar_por_regras(stats, analises)
+    r["ms"] = round((time.monotonic() - inicio) * 1000)
+    return r
+
+
+def _limpar(texto: str) -> str:
+    """Tira <think>/<pensamento> e devolve só a resposta para o jogador."""
+    texto = re.sub(r"<(think|pensamento)>.*?</\1>", "", texto, flags=re.S)
+    m = re.search(r"<resposta>(.*?)</resposta>", texto, flags=re.S)
+    return (m.group(1) if m else texto).strip()

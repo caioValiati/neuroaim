@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { Alvos } from './alvos';
+import { BotVisao } from './bot';
 import { DEG } from './angulos';
 import { api, ErroApi, online, type Jogador } from './api';
 import { criarArena } from './arena';
 import { som } from './audio';
 import { JOGO, type Modo } from './config';
 import { Mira } from './mira';
+import { gerarQuadro } from './dataset';
 import { Partida, type ResultadoPartida } from './partida';
 
 // ------------------------------------------------------------------ cena 3D
@@ -28,6 +30,8 @@ const alvos = new Alvos(cena, olho);
 void alvos.carregarModelos();
 const mira = new Mira(renderer.domElement);
 const partida = new Partida(camera, mira, alvos);
+const bot = new BotVisao(renderer.domElement, document.getElementById('visao-bot') as HTMLCanvasElement, mira, partida);
+void bot.carregar().then((ok) => document.getElementById('btn-bot')!.classList.toggle('oculto', !ok));
 
 /** FOV horizontal (padrão dos jogos) -> FOV vertical do Three.js, conforme a proporção da tela. */
 function fovVertical(fovH: number): number {
@@ -46,9 +50,24 @@ function loop(agora: number): void {
   partida.tick(agora);
   camera.rotation.set(mira.pitch * DEG, mira.yaw * DEG, 0);
   renderer.render(cena, camera);
+  bot.aposRender();
   requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
+
+// ?dataset: modo de geração do dataset do YOLO (sem loop de jogo; cada quadro é gerado sob demanda)
+const modoDataset = new URLSearchParams(location.search).has('dataset');
+if (modoDataset) {
+  document.body.classList.add('modo-dataset');
+  const pronto = alvos.carregarModelos();
+  (window as unknown as { neuroaimDataset: unknown }).neuroaimDataset = {
+    quadro: async (seed: number) => {
+      await pronto;
+      return gerarQuadro({ seed, renderer, cena, camera, alvos, fovH: JOGO.fov });
+    },
+  };
+} else {
+  requestAnimationFrame(loop);
+}
 
 // ------------------------------------------------------------------ UI
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -63,9 +82,11 @@ function toast(msg: string): void {
   window.setTimeout(() => el.classList.add('oculto'), 4000);
 }
 
-interface Pendente { modo: Modo; ranqueado: boolean; jogador?: Jogador }
+interface Drill { modo: Modo; tamanho_alvo: number; duracao_s: number }
+interface Pendente { modo: Modo; ranqueado: boolean; jogador?: Jogador; drill?: Drill; bot?: boolean }
 let pendente: Pendente | null = null;
 let servidorOnline = false;
+let drillSugerido: Drill | null = null;
 
 async function checarServidor(): Promise<void> {
   servidorOnline = await online();
@@ -87,6 +108,15 @@ document.body.addEventListener('click', (e) => {
     case 'treino-refem': prepararTreino('refem'); break;
     case 'voltar': case 'menu': mostrar('menu'); void checarServidor(); break;
     case 'de-novo': prepararTreino(pendente?.modo === 'flick' ? 'flick' : 'refem'); break;
+    case 'bot':
+      pendente = { modo: 'refem', ranqueado: false, bot: true };
+      $('pronto-titulo').textContent = 'Bot de visão · mesmo cenário da ranqueada';
+      $('regra-refem').classList.remove('oculto');
+      mostrar('pronto');
+      break;
+    case 'treino-coach':
+      if (drillSugerido) prepararTreino(drillSugerido.modo, drillSugerido);
+      break;
     case 'comecar': void comecar(); break;
     case 'voltar-jogo': void mira.travar(); break;
   }
@@ -124,23 +154,23 @@ $('form-cadastro').addEventListener('submit', async (e) => {
   mostrar('pronto');
 });
 
-function prepararTreino(modo: Modo): void {
-  pendente = { modo, ranqueado: false };
-  $('pronto-titulo').textContent = modo === 'flick' ? 'Treino · Flick' : 'Treino · Refém';
+function prepararTreino(modo: Modo, drill?: Drill): void {
+  pendente = { modo, ranqueado: false, drill };
+  $('pronto-titulo').textContent = (modo === 'flick' ? 'Treino · Flick' : 'Treino · Refém') + (drill ? ' · sugerido pelo coach' : '');
   $('regra-refem').classList.toggle('oculto', modo !== 'refem');
   mostrar('pronto');
 }
 
 async function comecar(): Promise<void> {
   if (!pendente) return;
-  await mira.travar();
+  if (!pendente.bot) await mira.travar();
   let sessionId: string | null = null;
   let seed = Math.floor(Math.random() * 2 ** 31);
-  let duracaoS = 30;
+  let duracaoS = pendente.drill?.duracao_s ?? 30;
   let modo = pendente.modo;
   if (servidorOnline) {
     try {
-      const s = await api.novaSessao({ player_id: pendente.jogador?.player_id, modo, ranqueado: pendente.ranqueado });
+      const s = await api.novaSessao({ player_id: pendente.jogador?.player_id, modo, ranqueado: pendente.ranqueado, duracao_s: pendente.drill?.duracao_s, bot: pendente.bot });
       ({ session_id: sessionId, seed, duracao_s: duracaoS, modo } = s);
     } catch (err) {
       document.exitPointerLock();
@@ -152,8 +182,12 @@ async function comecar(): Promise<void> {
   mostrar(null);
   $('hud').classList.remove('oculto');
   $('mira-centro').classList.remove('oculto');
-  $('hud-modo').textContent = pendente.ranqueado ? `Ranqueada · ${pendente.jogador!.apelido}` : `Treino · ${modo}`;
-  const res = await partida.iniciar({ sessionId, modo, seed, duracaoS, ranqueado: pendente.ranqueado });
+  $('hud-modo').textContent = pendente.bot ? 'Bot de visão jogando' : pendente.ranqueado ? `Ranqueada · ${pendente.jogador!.apelido}` : `Treino · ${modo}`;
+  if (pendente.bot) bot.ligar();
+  drillSugerido = null;
+  $('btn-coach').classList.add('oculto');
+  const res = await partida.iniciar({ sessionId, modo, seed, duracaoS, ranqueado: pendente.ranqueado, escalaAlvo: pendente.drill?.tamanho_alvo });
+  bot.desligar();
   $('hud').classList.add('oculto');
   $('mira-centro').classList.add('oculto');
   document.exitPointerLock();
@@ -174,6 +208,21 @@ function contagem(): Promise<void> {
   });
 }
 
+partida.aoCoach = (c) => {
+  const cartoes = $('res-ia').querySelectorAll('.ia');
+  const ultimo = cartoes[cartoes.length - 1];
+  if (!ultimo) return;
+  ultimo.querySelector('span')!.textContent = c.fonte === 'slm' ? 'Coach (SLM)' : 'Coach (regras, SLM indisponível)';
+  ultimo.querySelector('b')!.textContent = String(c.texto ?? '');
+  const d = c.drill as Drill | undefined;
+  if (d) {
+    drillSugerido = d;
+    const b = $('btn-coach');
+    b.textContent = `Treino sugerido: ${d.modo === 'flick' ? 'flick' : 'refém'}, alvo ${d.tamanho_alvo}×, ${d.duracao_s} s`;
+    b.classList.remove('oculto');
+  }
+};
+
 partida.ouvinte = (ev, p, restante) => {
   if (ev === 'tick') {
     $('hud-tempo').textContent = (restante / 1000).toFixed(1);
@@ -187,7 +236,7 @@ partida.ouvinte = (ev, p, restante) => {
 };
 
 document.addEventListener('pointerlockchange', () => {
-  if (!partida.ativa) return;
+  if (!partida.ativa || pendente?.bot) return;
   if (mira.travado) mostrar(null);
   else mostrar('pausa');
 });
@@ -196,7 +245,7 @@ async function mostrarResultado(res: ResultadoPartida): Promise<void> {
   const srv = res.servidor as { score: number; stats: Record<string, number | null>; analises: Record<string, unknown> } | null;
   const score = srv?.score ?? res.local.score;
   const st = srv?.stats;
-  $('res-titulo').textContent = pendente?.ranqueado ? 'Resultado da ranqueada' : 'Resultado do treino';
+  $('res-titulo').textContent = pendente?.bot ? 'Resultado do bot de visão' : pendente?.ranqueado ? 'Resultado da ranqueada' : 'Resultado do treino';
   $('res-score').textContent = String(score);
   const prec = st?.precisao ?? res.local.precisao;
   const reacao = st?.reacao_media_ms ?? res.local.reacaoMediaMs;
@@ -220,8 +269,8 @@ async function mostrarResultado(res: ResultadoPartida): Promise<void> {
   const ia: [string, string][] = [
     ['Rank estimado (MLP)', an.rank ? String(an.rank.faixa) : 'em treinamento'],
     ['Anti-cheat (LSTM)', an.anticheat ? `${Math.round(Number(an.anticheat.p_humano) * 100)}% humano` : 'em treinamento'],
-    ['Diagnóstico da mira (CNN)', an.mira ? String(an.mira.padrao) : 'em treinamento'],
-    ['Coach (SLM)', an.coach ? String(an.coach.texto) : 'em treinamento'],
+    ['Diagnóstico da mira (CNN)', an.mira ? String(an.mira.rotulo ?? an.mira.padrao) : 'em treinamento'],
+    ['Coach', servidorOnline && res.servidor ? 'analisando a rodada…' : 'disponível com o backend ligado'],
   ];
   $('res-ia').innerHTML = ia.map(([k]) => `<div class="ia"><span>${k}</span><b></b></div>`).join('');
   $('res-ia').querySelectorAll('b').forEach((b, i) => { b.textContent = ia[i][1]; });

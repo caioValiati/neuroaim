@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { direcao } from './angulos';
 import { JOGO, type Classe } from './config';
+import { animarModelo, criarDrone, criarRefem } from './modelos';
 
 export interface Alvo {
   id: number;
@@ -11,13 +12,14 @@ export interface Alvo {
   dist: number;
   raioGraus: number;
   nasceu: number;       // ms desde o início da sessão
+  escala: number;       // multiplicador de tamanho (treino sugerido pelo coach)
   vidaMs: number;
   obj: THREE.Object3D;
 }
 
 /**
  * Cria e gerencia os alvos. Usa modelos GLB em /models/{classe}.glb quando existirem
- * (ex.: gerados na Tripo); senão usa formas simples como placeholder.
+ * (ex.: gerados numa ferramenta 3D); senão usa os modelos feitos em código (modelos.ts).
  */
 export class Alvos {
   readonly grupo = new THREE.Group();
@@ -41,9 +43,11 @@ export class Alvos {
     }));
   }
 
-  criar(classe: Classe, yaw: number, pitch: number, dist: number, agora: number): Alvo {
-    const raio = classe === 'inimigo' ? JOGO.alvo.raioInimigo : JOGO.alvo.raioRefem;
-    const obj = this.modelos[classe]?.clone(true) ?? placeholder(classe, raio);
+  criar(classe: Classe, yaw: number, pitch: number, dist: number, agora: number, escala = 1): Alvo {
+    const raioBase = classe === 'inimigo' ? JOGO.alvo.raioInimigo : JOGO.alvo.raioRefem;
+    const raio = raioBase * escala;
+    const obj = this.modelos[classe]?.clone(true) ?? (classe === 'inimigo' ? criarDrone(raioBase) : criarRefem(raioBase));
+    if (this.modelos[classe]) obj.userData.visual = obj.children[0];
     obj.position.copy(direcao(yaw, pitch).multiplyScalar(dist).add(this.olho));
     obj.lookAt(this.olho);
     obj.userData.alvoId = this.proximoId;
@@ -53,6 +57,7 @@ export class Alvos {
       id: this.proximoId++, classe, yaw, pitch, dist,
       raioGraus: Math.atan(raio / dist) * 180 / Math.PI,
       nasceu: agora,
+      escala,
       vidaMs: classe === 'inimigo' ? JOGO.alvo.vidaMs : JOGO.alvo.vidaRefemMs,
       obj,
     };
@@ -81,8 +86,37 @@ export class Alvos {
       const idade = agora - a.nasceu;
       const pop = Math.min(1, idade / 80);
       const pulso = a.classe === 'inimigo' ? 1 + 0.04 * Math.sin(idade / 70) : 1;
-      a.obj.scale.setScalar(pop * pulso);
+      a.obj.scale.setScalar(pop * pulso * a.escala);
+      animarModelo(a.obj, idade);
     }
+  }
+
+  /**
+   * Caixa 2D (pixels) de cada alvo visível na tela, para anotar o dataset do YOLO.
+   * `vis` = fração da caixa que ficou dentro da tela.
+   */
+  caixas2D(camera: THREE.Camera, w: number, h: number): { id: number; classe: Classe; x1: number; y1: number; x2: number; y2: number; vis: number }[] {
+    const out = [];
+    const caixa = new THREE.Box3();
+    const p = new THREE.Vector3();
+    for (const a of this.ativos.values()) {
+      const visual = (a.obj.userData.visual as THREE.Object3D | undefined) ?? a.obj;
+      a.obj.updateMatrixWorld(true);
+      caixa.setFromObject(visual);
+      let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity, atras = false;
+      for (let i = 0; i < 8; i++) {
+        p.set(i & 1 ? caixa.max.x : caixa.min.x, i & 2 ? caixa.max.y : caixa.min.y, i & 4 ? caixa.max.z : caixa.min.z).project(camera);
+        if (p.z > 1) atras = true;
+        const sx = (p.x + 1) / 2 * w, sy = (1 - p.y) / 2 * h;
+        x1 = Math.min(x1, sx); y1 = Math.min(y1, sy); x2 = Math.max(x2, sx); y2 = Math.max(y2, sy);
+      }
+      if (atras) continue;
+      const area = (x2 - x1) * (y2 - y1);
+      const cx1 = Math.max(0, x1), cy1 = Math.max(0, y1), cx2 = Math.min(w, x2), cy2 = Math.min(h, y2);
+      if (cx2 <= cx1 || cy2 <= cy1 || area <= 0) continue;
+      out.push({ id: a.id, classe: a.classe, x1: cx1, y1: cy1, x2: cx2, y2: cy2, vis: ((cx2 - cx1) * (cy2 - cy1)) / area });
+    }
+    return out;
   }
 
   /** Raycast pelo centro da tela: devolve o alvo atingido (se houver). */
@@ -95,34 +129,6 @@ export class Alvos {
     }
     return null;
   }
-}
-
-function placeholder(classe: Classe, raio: number): THREE.Object3D {
-  const g = new THREE.Group();
-  if (classe === 'inimigo') {
-    const esfera = new THREE.Mesh(
-      new THREE.SphereGeometry(raio, 32, 16),
-      new THREE.MeshStandardMaterial({ color: 0xff3b3b, emissive: 0xff2a00, emissiveIntensity: 0.55, roughness: 0.35 }),
-    );
-    const anel = new THREE.Mesh(
-      new THREE.TorusGeometry(raio * 1.35, raio * 0.07, 8, 48),
-      new THREE.MeshBasicMaterial({ color: 0xffb020 }),
-    );
-    g.add(esfera, anel);
-  } else {
-    const corpo = new THREE.Mesh(
-      new THREE.CapsuleGeometry(raio * 0.7, raio * 1.6, 6, 16),
-      new THREE.MeshStandardMaterial({ color: 0x3aa0ff, emissive: 0x0a3cff, emissiveIntensity: 0.35, roughness: 0.5 }),
-    );
-    const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(raio * 0.6, raio * 0.06, 8, 32),
-      new THREE.MeshBasicMaterial({ color: 0xffffff }),
-    );
-    halo.position.y = raio * 1.75;
-    halo.rotation.x = Math.PI / 2;
-    g.add(corpo, halo);
-  }
-  return g;
 }
 
 /** Centraliza o modelo e escala para caber no raio desejado. */

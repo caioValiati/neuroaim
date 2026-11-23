@@ -4,29 +4,30 @@ import { JOGO } from './config';
 /** Monta a arena: piso com grade, paredes, colunas para dar profundidade e iluminação. */
 export function criarArena(cena: THREE.Scene): void {
   const { largura: L, profundidade: P, altura: H } = JOGO.arena;
-  cena.background = new THREE.Color(0x0b0f17);
-  cena.fog = new THREE.Fog(0x0b0f17, 28, 60);
+  cena.background = new THREE.Color(0x121a28);
+  cena.fog = new THREE.Fog(0x121a28, 30, 70);
 
-  cena.add(new THREE.HemisphereLight(0x9fb8ff, 0x1a1f2b, 0.9));
-  const sol = new THREE.DirectionalLight(0xffffff, 1.4);
+  cena.add(new THREE.HemisphereLight(0xc4d4ff, 0x2a3242, 1.6));
+  cena.add(new THREE.AmbientLight(0xffffff, 0.35));
+  const sol = new THREE.DirectionalLight(0xffffff, 2.0);
   sol.position.set(6, 14, 4);
   cena.add(sol);
 
   // Piso
   const piso = new THREE.Mesh(
     new THREE.PlaneGeometry(L, P),
-    new THREE.MeshStandardMaterial({ color: 0x141a24, roughness: 0.95 }),
+    new THREE.MeshStandardMaterial({ color: 0x252e40, roughness: 0.95 }),
   );
   piso.rotation.x = -Math.PI / 2;
   cena.add(piso);
-  const grade = new THREE.GridHelper(L, L, 0x2b3a52, 0x1c2636);
+  const grade = new THREE.GridHelper(L, L, 0x3b4d6b, 0x2c3a52);
   grade.position.y = 0.01;
   cena.add(grade);
 
   // Paredes (caixa vista por dentro)
   const paredes = new THREE.Mesh(
     new THREE.BoxGeometry(L, H, P),
-    new THREE.MeshStandardMaterial({ color: 0x1a2232, roughness: 0.9, side: THREE.BackSide }),
+    new THREE.MeshStandardMaterial({ color: 0x2f3b55, roughness: 0.9, side: THREE.BackSide }),
   );
   paredes.position.y = H / 2;
   cena.add(paredes);
@@ -44,13 +45,13 @@ export function criarArena(cena: THREE.Scene): void {
   }
 
   // Colunas e caixas: dão noção de distância sem bloquear os alvos (ficam fora da área de spawn)
-  const colMat = new THREE.MeshStandardMaterial({ color: 0x232d40, roughness: 0.7, metalness: 0.2 });
+  const colMat = new THREE.MeshStandardMaterial({ color: 0x3a4762, roughness: 0.7, metalness: 0.2 });
   for (const [x, z] of [[-14, -14], [14, -14], [-14, 10], [14, 10]] as const) {
     const col = new THREE.Mesh(new THREE.BoxGeometry(1.2, H, 1.2), colMat);
     col.position.set(x, H / 2, z);
     cena.add(col);
   }
-  const caixaMat = new THREE.MeshStandardMaterial({ color: 0x2e3a4f, roughness: 0.8 });
+  const caixaMat = new THREE.MeshStandardMaterial({ color: 0x4a5873, roughness: 0.8 });
   for (const [x, z, s] of [[-6, 6, 1.4], [7, 5, 1.1], [-17, -3, 1.6], [17, -6, 1.3]] as const) {
     const caixa = new THREE.Mesh(new THREE.BoxGeometry(s, s, s), caixaMat);
     caixa.position.set(x, s / 2, z);

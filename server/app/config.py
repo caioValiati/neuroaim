@@ -7,6 +7,7 @@ DATA_DIR = Path(os.getenv("NEUROAIM_DATA", ROOT / "data"))
 SESSIONS_DIR = DATA_DIR / "sessions"                 # um JSONL de eventos por sessão
 DB_PATH = DATA_DIR / "neuroaim.sqlite3"
 TELAO_DIR = ROOT / "telao"
+MODELOS_DIR = Path(os.getenv("NEUROAIM_MODELOS", ROOT / "ml" / "modelos"))   # *.onnx treinados
 
 # PIN da equipe para validar partidas e exportar contatos. TROQUE antes do evento.
 STAFF_PIN = os.getenv("NEUROAIM_STAFF_PIN", "0000")

@@ -1,15 +1,77 @@
 """Ponto único onde as IAs analisam uma sessão finalizada.
 
-Cada modelo entra aqui quando estiver treinado (ml/). Enquanto não existir,
-o campo volta como None e o jogo/telão mostram "em treinamento".
+Os modelos ficam em ml/modelos/*.onnx e rodam com ONNX Runtime (CPU, sem PyTorch).
+Modelo ausente ou com erro -> o campo volta None e o jogo mostra "em treinamento".
 """
 from __future__ import annotations
 
+import logging
+from functools import lru_cache
+
+import numpy as np
+
+from . import config
+from .stats import janelas_anticheat, mapa_calor, vetor_rank
+
+log = logging.getLogger("neuroaim.analises")
+RANKS = ["Prata", "Ouro", "Diamante", "Imortal", "Global"]
+PADROES = {"consistente": "Consistente", "disperso": "Disperso", "nao_chega": "Não chega no alvo", "passa_do_alvo": "Passa do alvo"}
+
+
+@lru_cache(maxsize=None)
+def _sessao(nome: str):
+    caminho = config.MODELOS_DIR / f"{nome}.onnx"
+    if not caminho.exists():
+        return None
+    import onnxruntime as ort
+    opts = ort.SessionOptions()
+    opts.intra_op_num_threads = 2
+    return ort.InferenceSession(str(caminho), opts, providers=["CPUExecutionProvider"])
+
+
+def _anticheat(eventos: list[dict]) -> dict | None:
+    s = _sessao("anticheat")
+    jan = janelas_anticheat(eventos)
+    if s is None or not jan:
+        return None
+    p = s.run(None, {"janelas": np.asarray(jan, dtype=np.float32)})[0]
+    tiros = [e for e in eventos if e.get("tipo") == "tiro"]
+    ordem = np.argsort(p)[:3]
+    return {
+        "p_humano": round(float(p.mean()), 4),
+        "tiros_analisados": int(len(p)),
+        "suspeitos": [{"t": tiros[i]["t"], "p_humano": round(float(p[i]), 3)} for i in ordem],
+    }
+
+
+def _rank(stats: dict) -> dict | None:
+    s = _sessao("rank")
+    if s is None or not stats.get("tiros"):
+        return None
+    probs = s.run(None, {"features": np.asarray([vetor_rank(stats)], dtype=np.float32)})[0][0]
+    return {"faixa": RANKS[int(probs.argmax())], "probs": {r: round(float(v), 3) for r, v in zip(RANKS, probs)}}
+
+
+def _mira(eventos: list[dict]) -> dict | None:
+    s = _sessao("mira")
+    if s is None:
+        return None
+    m = np.asarray(mapa_calor(eventos), dtype=np.float32)
+    if m.max() <= 0:
+        return None
+    x = np.repeat(m[None, None], 3, axis=1)                       # (1, 3, 64, 64), valores 0..1
+    entrada = s.get_inputs()[0]
+    probs = s.run(None, {entrada.name: x})[0][0]
+    nomes = sorted(PADROES)                                         # ordem alfabética das pastas no treino
+    k = int(np.argmax(probs))
+    return {"padrao": nomes[k], "rotulo": PADROES[nomes[k]], "confianca": round(float(probs[k]), 3)}
+
 
 def analisar(eventos: list[dict], stats: dict) -> dict:
-    return {
-        "rank": None,        # MLP de rank       -> {"faixa": "Ouro", "probs": {...}}
-        "anticheat": None,   # LSTM anti-cheat   -> {"p_humano": 0.97, "suspeitos": [...]}
-        "mira": None,        # CNN mapa de calor -> {"padrao": "passa_do_alvo", "confianca": 0.8}
-        "coach": None,       # SLM coach         -> {"texto": "...", "drill": {...}}
-    }
+    out = {"rank": None, "anticheat": None, "mira": None, "coach": None}
+    for chave, fn in (("anticheat", lambda: _anticheat(eventos)), ("rank", lambda: _rank(stats)), ("mira", lambda: _mira(eventos))):
+        try:
+            out[chave] = fn()
+        except Exception:  # um modelo com problema não derruba a partida
+            log.exception("falha na análise %s", chave)
+    return out

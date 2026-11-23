@@ -1,0 +1,62 @@
+{
+ "fonte_dos_dados": "simulador (ml/simulador.py); substituir/complementar com partidas reais",
+ "anticheat": {
+  "janelas_val": 10210,
+  "f1_janela": 0.9852,
+  "auc_janela": 0.9988,
+  "acerto_partida": {
+   "humano": 1.0,
+   "rage": 1.0,
+   "humanizado": 1.0
+  }
+ },
+ "rank": {
+  "acuracia": 0.6167,
+  "acuracia_mais_menos_1_faixa": 0.9833,
+  "matriz_confusao": [
+   [
+    10,
+    12,
+    1,
+    0,
+    0
+   ],
+   [
+    5,
+    48,
+    17,
+    2,
+    0
+   ],
+   [
+    0,
+    11,
+    39,
+    12,
+    0
+   ],
+   [
+    1,
+    0,
+    16,
+    39,
+    6
+   ],
+   [
+    0,
+    0,
+    0,
+    9,
+    12
+   ]
+  ],
+  "classes": [
+   "prata",
+   "ouro",
+   "diamante",
+   "imortal",
+   "global"
+  ],
+  "n_val": 240
+ }
+}

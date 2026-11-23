@@ -13,7 +13,8 @@ export class Telemetria {
   private timer: number | undefined;
   private aoResultado: ((r: Msg) => void) | null = null;
 
-  conectar(sessionId: string): void {
+  conectar(sessionId: string, aoCoach?: (c: Msg) => void): void {
+    this.fechar();
     this.ws = new WebSocket(`${WS}/ws/jogo/${sessionId}`);
     this.ws.onopen = () => {
       for (const m of this.fila) this.ws!.send(m);
@@ -22,6 +23,7 @@ export class Telemetria {
     this.ws.onmessage = (ev) => {
       const msg = JSON.parse(ev.data) as Msg;
       if (msg.tipo === 'resultado') this.aoResultado?.(msg);
+      else if (msg.tipo === 'coach') aoCoach?.(msg);
     };
     this.timer = window.setInterval(() => this.descarregar(), JOGO.lotesAmostrasMs);
   }
@@ -48,10 +50,22 @@ export class Telemetria {
     });
   }
 
+  /** Fecha este socket depois de `ms` (tempo para a dica do coach chegar), sem afetar uma sessão nova. */
+  fecharDepois(ms: number): void {
+    window.clearInterval(this.timer);
+    const ws = this.ws;
+    window.setTimeout(() => {
+      if (this.ws === ws) this.fechar();
+      else ws?.close();
+    }, ms);
+  }
+
   fechar(): void {
     window.clearInterval(this.timer);
     this.ws?.close();
     this.ws = null;
+    this.fila = [];
+    this.lote = [];
   }
 
   private descarregar(): void {

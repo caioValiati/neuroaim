@@ -18,7 +18,7 @@ from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import analises, config, db
+from . import analises, coach, config, db
 from .stats import calcular_score, calcular_stats
 
 
@@ -67,6 +67,8 @@ class NovaSessao(BaseModel):
     player_id: str | None = None
     modo: Literal["flick", "refem", "tracking"] = "flick"
     ranqueado: bool = False
+    duracao_s: int | None = Field(default=None, ge=15, le=60)   # treino sugerido pelo coach
+    bot: bool = False                                           # bot de visão: joga o cenário da ranqueada, sem contar
 
 
 class Validacao(BaseModel):
@@ -103,12 +105,15 @@ def criar_player(p: NovoPlayer):
 
 @app.post("/api/sessions")
 def criar_sessao(s: NovaSessao):
-    if s.ranqueado:
+    if s.bot:
+        s.ranqueado, s.player_id = False, None
+        modo, seed, duracao = config.RANKED["modo"], config.RANKED["seed"], config.RANKED["duracao_s"]
+    elif s.ranqueado:
         if not s.player_id or not db.get_player(s.player_id):
             raise HTTPException(400, "Partida ranqueada exige jogador cadastrado.")
         modo, seed, duracao = config.RANKED["modo"], config.RANKED["seed"], config.RANKED["duracao_s"]
     else:
-        modo, seed, duracao = s.modo, random.randint(1, 2**31 - 1), config.DURACAO_TREINO[s.modo]
+        modo, seed, duracao = s.modo, random.randint(1, 2**31 - 1), s.duracao_s or config.DURACAO_TREINO[s.modo]
     try:
         sessao = db.criar_sessao(s.player_id, modo, s.ranqueado, seed, duracao)
     except db.RanqueadoJaUsado:
@@ -182,10 +187,16 @@ async def ws_jogo(ws: WebSocket, sid: str):
                 elif tipo == "fim":
                     arq.flush()
                     resultado = await asyncio.to_thread(_finalizar, sid, eventos, sessao["duracao_s"])
-                    await ws.send_json({"tipo": "resultado", **resultado})
+                    await ws.send_json({"tipo": "resultado", "session_id": sid, **resultado})
                     await telao.enviar({"tipo": "resultado", "session_id": sid, "apelido": sessao.get("apelido"), **resultado})
                     if sessao["ranqueado"]:
                         await telao.ranking()
+                    # Coach depois do resultado: o jogador já vê o placar enquanto o SLM pensa
+                    dica = await asyncio.to_thread(coach.treinar, resultado["stats"], resultado["analises"])
+                    resultado["analises"]["coach"] = dica
+                    db.finalizar_sessao(sid, resultado["score"], resultado["stats"], resultado["analises"])
+                    await ws.send_json({"tipo": "coach", **dica})
+                    await telao.enviar({"tipo": "coach", "session_id": sid, "apelido": sessao.get("apelido"), **dica})
                     break
     except WebSocketDisconnect:
         pass

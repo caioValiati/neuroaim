@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "postinstall": "node scripts/copiar-ort.mjs"
   },
   "dependencies": {
+    "onnxruntime-web": "^1.30.0",
     "three": "^0.180.0"
   },
   "devDependencies": {
