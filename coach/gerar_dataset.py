@@ -367,6 +367,7 @@ def main() -> None:
     banco = DADOS / ("perguntas.json" if a.professor == "api" else "perguntas_falso.json")
     bruto = DADOS / f"bruto_{a.professor}.jsonl"
 
+    perguntas: list[str] = []
     if not a.so_exportar:
         prof = Professor(a.professor, a.professores, a.espera_max * 60)
         sementes = json.loads((RAIZ / "coach" / "sementes.json").read_text(encoding="utf-8"))
@@ -379,7 +380,8 @@ def main() -> None:
             print(f"\n[parado pelo usuário] Progresso salvo em {DADOS}. Rode o mesmo comando de novo para continuar.", flush=True)
         if prof.modelo:
             print(f"[professores] respostas por professor nesta execução: {prof.modelo}", flush=True)
-    perguntas = json.loads(banco.read_text(encoding="utf-8")) if banco.exists() else []
+    if banco.exists():
+        perguntas = json.loads(banco.read_text(encoding="utf-8"))
     print(json.dumps(exportar(bruto, perguntas, rng, a.professor), ensure_ascii=False))
 
 
