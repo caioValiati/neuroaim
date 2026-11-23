@@ -1,9 +1,9 @@
 {
  "fonte_dos_dados": "simulador (ml/simulador.py); substituir/complementar com partidas reais",
  "anticheat": {
-  "janelas_val": 10154,
-  "f1_janela": 0.9907,
-  "auc_janela": 0.9987,
+  "janelas_val": 13047,
+  "f1_janela": 0.9976,
+  "auc_janela": 0.9995,
   "acerto_partida": {
    "bot_visao": {
     "acerto": 1.0,
@@ -11,55 +11,55 @@
    },
    "humanizado": {
     "acerto": 1.0,
-    "partidas_val": 60
+    "partidas_val": 64
    },
    "humano": {
     "acerto": 1.0,
-    "partidas_val": 238
+    "partidas_val": 268
    },
    "rage": {
     "acerto": 1.0,
-    "partidas_val": 41
+    "partidas_val": 47
    }
   }
  },
  "rank": {
-  "acuracia": 0.6417,
-  "acuracia_mais_menos_1_faixa": 0.9875,
+  "acuracia": 0.4536,
+  "acuracia_mais_menos_1_faixa": 0.9429,
   "matriz_confusao": [
    [
-    10,
-    12,
+    7,
+    19,
     1,
     0,
     0
    ],
    [
-    5,
-    53,
-    14,
-    0,
-    0
-   ],
-   [
-    0,
-    12,
+    6,
     38,
-    11,
-    1
-   ],
-   [
+    19,
     1,
+    0
+   ],
+   [
+    2,
+    27,
+    35,
+    19,
+    4
+   ],
+   [
     0,
-    15,
-    41,
-    5
+    6,
+    22,
+    35,
+    10
    ],
    [
     0,
     0,
-    0,
-    9,
+    2,
+    15,
     12
    ]
   ],
@@ -70,6 +70,6 @@
    "imortal",
    "global"
   ],
-  "n_val": 240
+  "n_val": 280
  }
 }
