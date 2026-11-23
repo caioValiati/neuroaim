@@ -112,8 +112,15 @@ def calcular_stats(eventos: list[dict], duracao_s: float) -> dict:
         "cliques_por_alvo": round(n_tiros / len(spawns), 3) if spawns else None,
         "kps": round(len(acertos) / duracao_s, 3) if duracao_s else None,
         "n_amostras": len(amostras),
+        "hz_mouse": _hz(amostras),
     }
     return stats
+
+
+def _hz(amostras: list[list[float]]) -> float | None:
+    """Frequência típica com que o movimento do mouse chega ao jogo (mediana dos intervalos)."""
+    dts = sorted(b[0] - a[0] for a, b in zip(amostras, amostras[1:]) if 0 < b[0] - a[0] < 100)
+    return round(1000 / dts[len(dts) // 2]) if dts else None
 
 
 def calcular_score(stats: dict) -> int:

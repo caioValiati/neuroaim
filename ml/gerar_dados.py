@@ -31,7 +31,7 @@ def main() -> None:
     ap.add_argument("--humanos", type=int, default=900)
     ap.add_argument("--rage", type=int, default=150)
     ap.add_argument("--humanizados", type=int, default=250)
-    ap.add_argument("--reais", help="pasta data/ do backend com sessões reais rotuladas (opcional)")
+    ap.add_argument("--reais", nargs="+", default=[], help="uma ou mais pastas data/ do backend com sessões reais (opcional)")
     a = ap.parse_args()
     out = Path(a.saida)
     out.mkdir(parents=True, exist_ok=True)
@@ -70,8 +70,8 @@ def main() -> None:
         print(f"{sessao}/{total} partidas", flush=True)
 
     reais = {"humano": 0, "bot": 0}
-    if a.reais:   # partidas reais do backend: humanas, ou do bot de visão (marcadas com {"tipo": "meta", "bot": true})
-        for arq in sorted(Path(a.reais, "sessions").glob("*.jsonl")):
+    for pasta in a.reais:   # partidas reais do backend: humanas, ou do bot de visão (marcadas com {"tipo": "meta", "bot": true})
+        for arq in sorted(Path(pasta, "sessions").glob("*.jsonl")):
             eventos = [json.loads(l) for l in arq.read_text(encoding="utf-8").splitlines() if l.strip()]
             eh_bot = any(e.get("tipo") == "meta" and e.get("bot") for e in eventos)
             registrar(eventos, not eh_bot, None, "bot_visao" if eh_bot else "humano_real")   # bot de visão = "cheat"

@@ -44,7 +44,7 @@ class Perfil:
 
 def perfil_humano(rng: random.Random, habilidade: float | None = None, padrao: str | None = None) -> Perfil:
     h = rng.betavariate(2, 2) if habilidade is None else habilidade
-    p = Perfil(tipo="humano", habilidade=h, sens=rng.uniform(0.6, 2.0), hz=rng.choice([125, 250, 500, 1000, 1000]))
+    p = Perfil(tipo="humano", habilidade=h, sens=rng.uniform(0.6, 2.0), hz=rng.choice([100, 100, 125, 250, 500, 1000]))   # 100 Hz: navegador entregando ~1 evento por quadro (visto em partidas reais)
     p.dispersao = 0.03 + 0.09 * (1 - h)
     p.ganho = rng.gauss(1.0, 0.03)
     padrao = padrao or rng.choices(["consistente", "passa_do_alvo", "nao_chega", "disperso"], [0.4, 0.22, 0.22, 0.16])[0]
@@ -56,7 +56,7 @@ def perfil_humano(rng: random.Random, habilidade: float | None = None, padrao: s
         p.dispersao = rng.uniform(0.14, 0.22)
     p.extra["padrao"] = padrao
     # rapidez do braço: jogadores reais fazem flicks de 30° em ~150–350 ms (1 = ritmo base da Lei de Fitts)
-    p.extra["rapidez"] = rng.uniform(0.45, 1.1)
+    p.extra["rapidez"] = rng.uniform(0.45, 1.6)          # 1,6 = jogador casual (partidas reais: ~1 s até acertar)
     return p
 
 
@@ -183,7 +183,7 @@ def simular_partida(perfil: Perfil, seed: int, duracao_s: float = 30.0, modo: st
             erro = (ey, ep)
         else:
             h = perfil.habilidade
-            reacao = rng.lognormvariate(math.log(300 - 120 * h), 0.18)
+            reacao = rng.lognormvariate(math.log(380 - 200 * h), 0.2)
             _deriva(t, t + reacao, h)
             t_cur = t + reacao
             cy, cp = mira.yaw, mira.pitch
