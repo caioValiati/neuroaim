@@ -83,11 +83,16 @@ def test_fluxo_ranqueado(client):
                 if e["tipo"] == "inicio":
                     assert ws.receive_json()["tipo"] == "ack_inicio"
             res = ws.receive_json()
+            assert ws.receive_json()["tipo"] == "coach"
         assert res["tipo"] == "resultado"
         st = res["stats"]
         assert st["acertos"] == 10 and st["acertos_refem"] == 0 and st["tiros"] == 10
         assert res["score"] == 100 * 10 + 2000  # placar do cliente ignorado
         assert 0.3 < st["overshoot_taxa"] < 0.7 and st["vel_pico_media"] > 0
+
+    b = client.get("/api/bastidores/ultima").json()
+    assert b["session_id"] == s["session_id"] and len(b["mapa_calor"]) == 64 and b["flicks"]
+    assert b["coach"]["passos"] and client.get("/api/tco").json()["chamadas"] == 1
 
     top = client.get("/api/leaderboard").json()
     assert top[0]["apelido"] == "Coldzinho" and top[0]["status"] == "pendente"

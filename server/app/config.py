@@ -26,3 +26,15 @@ CORS_ORIGINS = os.getenv(
 
 def ensure_dirs() -> None:
     SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+# Painel de custo (TCO) do telão de bastidores. São estimativas: ajuste antes da apresentação.
+# Referência de API: preço público do Claude Haiku 4.5 (US$ por milhão de tokens), anthropic.com/claude/haiku.
+TCO = {
+    "api_nome": os.getenv("NEUROAIM_TCO_API_NOME", "Claude Haiku 4.5 (API)"),
+    "api_usd_mtok_entrada": float(os.getenv("NEUROAIM_TCO_API_IN", "1.0")),
+    "api_usd_mtok_saida": float(os.getenv("NEUROAIM_TCO_API_OUT", "5.0")),
+    "usd_brl": float(os.getenv("NEUROAIM_TCO_USD_BRL", "5.40")),
+    "watts_inferencia": float(os.getenv("NEUROAIM_TCO_WATTS", "120")),     # notebook com RTX 4060 gerando
+    "brl_kwh": float(os.getenv("NEUROAIM_TCO_KWH", "0.95")),
+}

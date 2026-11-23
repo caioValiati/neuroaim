@@ -18,13 +18,14 @@ from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import analises, coach, config, db
+from . import analises, bastidores, coach, config, db
 from .stats import calcular_score, calcular_stats
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db.init()
+    await asyncio.to_thread(analises.aquecer)   # carrega os ONNX antes da primeira partida
     yield
 
 
@@ -49,6 +50,9 @@ class Telao:
 
     async def ranking(self) -> None:
         await self.enviar({"tipo": "ranking", "top": db.ranking(10)})
+
+    async def tco(self) -> None:
+        await self.enviar(await asyncio.to_thread(lambda: bastidores.tco(db.coach_usos())))
 
 
 telao = Telao()
@@ -134,6 +138,37 @@ def leaderboard(limite: int = 10):
     return db.ranking(max(1, min(limite, 100)))
 
 
+def _eventos(sid: str) -> list[dict]:
+    caminho = config.SESSIONS_DIR / f"{sid}.jsonl"
+    if not caminho.exists():
+        return []
+    return [json.loads(l) for l in caminho.read_text(encoding="utf-8").splitlines() if l.strip()]
+
+
+@app.get("/api/bastidores/ultima")
+def bastidores_ultima():
+    sid = db.ultima_sessao_finalizada()
+    if not sid:
+        raise HTTPException(404, "Nenhuma partida finalizada ainda")
+    return bastidores_sessao(sid)
+
+
+@app.get("/api/bastidores/{sid}")
+def bastidores_sessao(sid: str):
+    """Mesmo conteúdo que o telão de bastidores recebe ao vivo (para recarregar a página ou rever uma partida)."""
+    sessao = db.get_sessao(sid)
+    if not sessao or not sessao["finalizado_em"]:
+        raise HTTPException(404, "Sessão não encontrada ou não finalizada")
+    dados = bastidores.montar(sessao, _eventos(sid), sessao["stats"] or {}, sessao["analises"] or {}, sessao["score"])
+    dados["coach"] = (sessao["analises"] or {}).get("coach")
+    return dados
+
+
+@app.get("/api/tco")
+def ver_tco():
+    return bastidores.tco(db.coach_usos())
+
+
 @app.post("/api/sessions/{sid}/validacao")
 async def validar(sid: str, v: Validacao, x_staff_pin: str | None = Header(default=None)):
     _exigir_staff(x_staff_pin)
@@ -178,10 +213,24 @@ async def ws_jogo(ws: WebSocket, sid: str):
                 tipo = msg.get("tipo")
                 if tipo == "inicio":
                     await ws.send_json({"tipo": "ack_inicio", "session_id": sid})
+                    await telao.enviar({"tipo": "sessao_inicio", "session_id": sid, "apelido": sessao.get("apelido"),
+                                        "modo": sessao["modo"], "ranqueado": sessao["ranqueado"], "bot": sessao["bot"],
+                                        "duracao_s": sessao["duracao_s"]})
+                elif tipo == "amostras" and telao.conexoes:
+                    # mira ao vivo no telão de bastidores: até 8 pontos por lote (~10 lotes por segundo)
+                    pts = [[round(a[0]), round(a[3], 2), round(a[4], 2)] for a in msg.get("dados", [])]
+                    if pts:
+                        await telao.enviar({"tipo": "mira_ao_vivo", "session_id": sid, "pts": bastidores._decimar(pts, 7)})
+                elif tipo in ("spawn", "despawn") and telao.conexoes:
+                    await telao.enviar({"tipo": "alvo_ao_vivo", "session_id": sid, **{k: msg.get(k) for k in
+                                        ("t", "alvo", "classe", "yaw", "pitch", "raio_graus", "motivo")},
+                                        "evento": tipo})
                 elif tipo == "tiro":
                     tiros += 1
                     acertos += msg.get("classe_acertada") == "inimigo"
                     t = msg.get("t", 0)
+                    await telao.enviar({"tipo": "tiro_ao_vivo", "session_id": sid, "t": t, "yaw": msg.get("yaw"),
+                                        "pitch": msg.get("pitch"), "classe": msg.get("classe_acertada")})
                     if t - ultimo_envio > 500:  # no máximo 2 atualizações por segundo no telão
                         ultimo_envio = t
                         await telao.enviar({"tipo": "sessao_ao_vivo", "session_id": sid, "apelido": sessao.get("apelido"),
@@ -191,6 +240,9 @@ async def ws_jogo(ws: WebSocket, sid: str):
                     resultado = await asyncio.to_thread(_finalizar, sid, eventos, sessao["duracao_s"])
                     await ws.send_json({"tipo": "resultado", "session_id": sid, **resultado})
                     await telao.enviar({"tipo": "resultado", "session_id": sid, "apelido": sessao.get("apelido"), **resultado})
+                    if telao.conexoes:
+                        await telao.enviar(await asyncio.to_thread(bastidores.montar, sessao, eventos, resultado["stats"],
+                                                                   resultado["analises"], resultado["score"]))
                     if sessao["ranqueado"]:
                         await telao.ranking()
                     # Coach depois do resultado: o jogador já vê o placar enquanto o SLM pensa
@@ -199,6 +251,7 @@ async def ws_jogo(ws: WebSocket, sid: str):
                     db.finalizar_sessao(sid, resultado["score"], resultado["stats"], resultado["analises"])
                     await ws.send_json({"tipo": "coach", **dica})
                     await telao.enviar({"tipo": "coach", "session_id": sid, "apelido": sessao.get("apelido"), **dica})
+                    await telao.tco()
                     break
     except WebSocketDisconnect:
         pass
@@ -218,6 +271,7 @@ async def ws_telao(ws: WebSocket):
     await ws.accept()
     telao.conexoes.add(ws)
     await ws.send_json({"tipo": "ranking", "top": db.ranking(10)})
+    await ws.send_json(bastidores.tco(db.coach_usos()))
     try:
         while True:
             await ws.receive_text()  # mantém a conexão; o telão não envia nada útil

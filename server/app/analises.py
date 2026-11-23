@@ -6,12 +6,13 @@ Modelo ausente ou com erro -> o campo volta None e o jogo mostra "em treinamento
 from __future__ import annotations
 
 import logging
+import time
 from functools import lru_cache
 
 import numpy as np
 
 from . import config
-from .stats import janelas_anticheat, mapa_calor, vetor_rank
+from .stats import FEATURES_RANK, janelas_anticheat, mapa_calor, vetor_rank
 
 log = logging.getLogger("neuroaim.analises")
 RANKS = ["Prata", "Ouro", "Diamante", "Imortal", "Global"]
@@ -41,6 +42,8 @@ def _anticheat(eventos: list[dict]) -> dict | None:
         "p_humano": round(float(p.mean()), 4),
         "tiros_analisados": int(len(p)),
         "suspeitos": [{"t": tiros[i]["t"], "p_humano": round(float(p[i]), 3)} for i in ordem],
+        "por_tiro": [{"t": round(tiros[i]["t"]), "p_humano": round(float(v), 3), "classe": tiros[i].get("classe_acertada")}
+                     for i, v in enumerate(p)],
     }
 
 
@@ -48,8 +51,10 @@ def _rank(stats: dict) -> dict | None:
     s = _sessao("rank")
     if s is None or not stats.get("tiros"):
         return None
-    probs = s.run(None, {"features": np.asarray([vetor_rank(stats)], dtype=np.float32)})[0][0]
-    return {"faixa": RANKS[int(probs.argmax())], "probs": {r: round(float(v), 3) for r, v in zip(RANKS, probs)}}
+    vetor = vetor_rank(stats)
+    probs = s.run(None, {"features": np.asarray([vetor], dtype=np.float32)})[0][0]
+    return {"faixa": RANKS[int(probs.argmax())], "probs": {r: round(float(v), 3) for r, v in zip(RANKS, probs)},
+            "entrada": {k: round(v, 4) for k, v in zip(FEATURES_RANK, vetor)}}
 
 
 def _mira(eventos: list[dict]) -> dict | None:
@@ -64,14 +69,26 @@ def _mira(eventos: list[dict]) -> dict | None:
     probs = s.run(None, {entrada.name: x})[0][0]
     nomes = sorted(PADROES)                                         # ordem alfabética das pastas no treino
     k = int(np.argmax(probs))
-    return {"padrao": nomes[k], "rotulo": PADROES[nomes[k]], "confianca": round(float(probs[k]), 3)}
+    return {"padrao": nomes[k], "rotulo": PADROES[nomes[k]], "confianca": round(float(probs[k]), 3),
+            "probs": {n: round(float(v), 3) for n, v in zip(nomes, probs)}}
+
+
+def aquecer() -> None:
+    for nome in ("anticheat", "rank", "mira"):
+        try:
+            _sessao(nome)
+        except Exception:
+            log.exception("falha ao carregar o modelo %s", nome)
 
 
 def analisar(eventos: list[dict], stats: dict) -> dict:
     out = {"rank": None, "anticheat": None, "mira": None, "coach": None}
     for chave, fn in (("anticheat", lambda: _anticheat(eventos)), ("rank", lambda: _rank(stats)), ("mira", lambda: _mira(eventos))):
+        inicio = time.perf_counter()
         try:
             out[chave] = fn()
         except Exception:  # um modelo com problema não derruba a partida
             log.exception("falha na análise %s", chave)
+        if out[chave] is not None:   # tempo total: preparo da entrada + inferência na CPU (telão de bastidores)
+            out[chave]["ms"] = round((time.perf_counter() - inicio) * 1000, 1)
     return out

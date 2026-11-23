@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NeuroAim · Bastidores</title>
+  <style>
+    :root {
+      --bg: #0b0f17; --painel: #111827; --painel2: #0d1422; --borda: #24314a; --texto: #e8eefc; --fraco: #8ea0bf;
+      --acento: #00e5a0; --vermelho: #ff4b4b; --azul: #3aa0ff; --amarelo: #ffcf4a; --laranja: #ff8a3d;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body { background: var(--bg); color: var(--texto); font-family: "Segoe UI", system-ui, sans-serif; font-size: 16px;
+           display: flex; flex-direction: column; padding: 18px 22px; gap: 14px; min-height: 100vh; }
+    header { display: flex; align-items: center; gap: 18px; }
+    h1 { margin: 0; font-size: 30px; letter-spacing: .06em; white-space: nowrap; }
+    h1 span { color: var(--acento); }
+    #status { flex: 1; display: flex; align-items: center; gap: 10px; font-size: 18px; color: var(--fraco); min-width: 0; }
+    #status b { color: var(--texto); }
+    .ponto { width: 11px; height: 11px; border-radius: 50%; background: var(--fraco); flex: none; }
+    .ponto.vivo { background: var(--vermelho); animation: pulso 1s infinite; }
+    .ponto.pronto { background: var(--acento); }
+    @keyframes pulso { 50% { opacity: .3; } }
+    #conexao { color: var(--fraco); font-size: 13px; white-space: nowrap; }
+    a.link { color: var(--fraco); font-size: 13px; }
+
+    main { flex: 1; display: grid; grid-template-columns: 1.25fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; min-height: 0; }
+    section { background: var(--painel); border: 1px solid var(--borda); border-radius: 14px; padding: 14px 16px;
+              display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; overflow: hidden; }
+    #p-mira { grid-row: 1 / 3; }
+    .cab { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    h2 { margin: 0; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: var(--fraco); }
+    .modelo { font-size: 12px; color: var(--fraco); background: var(--painel2); border: 1px solid var(--borda);
+              border-radius: 999px; padding: 3px 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .modelo b { color: var(--acento); font-weight: 600; }
+    .grande { font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+    .legenda { font-size: 13px; color: var(--fraco); line-height: 1.4; }
+    .vazio { color: var(--fraco); font-size: 15px; margin: auto; text-align: center; }
+    canvas { display: block; width: 100%; min-height: 0; }
+    .linha { display: flex; gap: 14px; align-items: center; }
+
+    #cv-mira { flex: 1; border-radius: 10px; background: var(--painel2); }
+    #cv-vel { height: 90px; flex: none; border-radius: 10px; background: var(--painel2); }
+    .contadores { display: flex; gap: 10px; }
+    .contadores div { flex: 1; background: var(--painel2); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 12px; }
+    .contadores span { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--fraco); }
+    .contadores b { font-size: 24px; font-variant-numeric: tabular-nums; }
+
+    .barras { display: flex; flex-direction: column; gap: 6px; }
+    .barra { display: grid; grid-template-columns: 120px 1fr 52px; align-items: center; gap: 8px; font-size: 14px; }
+    .barra .trilho { height: 14px; background: var(--painel2); border-radius: 7px; overflow: hidden; }
+    .barra .cheio { height: 100%; background: #33415e; border-radius: 7px; transition: width .6s; }
+    .barra.top .cheio { background: var(--acento); }
+    .barra.top { font-weight: 700; }
+    .barra .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--fraco); }
+    .barra.top .v { color: var(--texto); }
+
+    #ac-tiros { height: 110px; flex: none; }
+    #ac-janelas { flex: 1; min-height: 80px; }
+    #cnn-corpo { display: flex; gap: 14px; flex: 1; min-height: 0; align-items: center; }
+    #cv-calor { width: min(45%, 230px); height: auto; aspect-ratio: 1; border-radius: 8px; flex: none; image-rendering: pixelated; }
+    #cnn-corpo .barras { flex: 1; min-width: 0; }
+    #mlp-entrada { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+    #mlp-entrada div { display: flex; justify-content: space-between; border-bottom: 1px dashed #1e2a40; padding: 2px 0; }
+    #mlp-entrada span { color: var(--fraco); }
+
+    #coach-passos { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+    .passo { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; }
+    .passo .n { width: 22px; height: 22px; border-radius: 50%; background: var(--painel2); border: 1px solid var(--borda);
+                display: grid; place-items: center; font-size: 11px; color: var(--fraco); }
+    .passo code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; color: var(--acento); }
+    .passo .res { display: block; color: var(--fraco); font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px;
+                  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .passo.fallback .n { border-color: var(--laranja); color: var(--laranja); }
+    .passo.resposta { background: var(--painel2); border-radius: 10px; padding: 8px 10px; grid-template-columns: 1fr; font-size: 15px; line-height: 1.4; }
+    .selo { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 10px; }
+    .selo.slm { background: rgba(0, 229, 160, .15); color: var(--acento); }
+    .selo.regras { background: rgba(255, 138, 61, .15); color: var(--laranja); }
+    .pensando { color: var(--fraco); display: flex; align-items: center; gap: 8px; margin: auto; }
+    .pensando::before { content: ""; width: 14px; height: 14px; border: 2px solid var(--borda); border-top-color: var(--acento);
+                        border-radius: 50%; animation: gira .8s linear infinite; }
+    @keyframes gira { to { transform: rotate(360deg); } }
+
+    footer#tco { display: grid; grid-template-columns: auto repeat(4, 1fr); gap: 14px; align-items: stretch;
+                 background: var(--painel); border: 1px solid var(--borda); border-radius: 14px; padding: 12px 16px; }
+    footer#tco h2 { align-self: center; }
+    .tco-item .rot { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--fraco); }
+    .tco-item b { font-size: 20px; font-variant-numeric: tabular-nums; }
+    .tco-item b.bom { color: var(--acento); }
+    .tco-item small { color: var(--fraco); font-size: 12px; }
+    .tco-item .det { display: block; color: var(--fraco); font-size: 12px; margin-top: 2px; }
+    .tco-item .local { color: var(--acento); }
+
+    @media (max-height: 860px) and (min-width: 1101px) {   /* notebook 1366 × 768 */
+      body { padding: 10px 14px; gap: 8px; font-size: 14px; }
+      h1 { font-size: 22px; } #status { font-size: 15px; }
+      main { gap: 8px; } section { padding: 10px 12px; gap: 6px; }
+      h2 { font-size: 12px; } .modelo { font-size: 11px; padding: 2px 8px; }
+      .grande { font-size: 30px; }
+      #p-mira .legenda, #p-cnn .legenda { display: none; }
+      #cv-vel { height: 56px; } #ac-tiros { height: 70px; } #ac-janelas { min-height: 60px; }
+      .contadores span { font-size: 10px; } .contadores b { font-size: 17px; } .contadores div { padding: 5px 8px; }
+      #mlp-entrada { font-size: 12px; gap: 0 10px; } #mlp-entrada div { padding: 0; }
+      .barras { gap: 3px; } .barra { font-size: 12px; grid-template-columns: 96px 1fr 44px; } .barra .trilho { height: 10px; }
+      .passo.resposta { font-size: 13px; } #coach-passos { font-size: 13px; }
+      footer#tco { padding: 8px 12px; } .tco-item b { font-size: 16px; } .tco-item .det { font-size: 11px; }
+    }
+    @media (max-width: 1100px) {
+      main { grid-template-columns: 1fr; grid-template-rows: none; }
+      #p-mira { grid-row: auto; min-height: 520px; }
+      section { min-height: 320px; }
+      footer#tco { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>NEURO<span>//</span>AIM · Bastidores</h1>
+    <div id="status"><span class="ponto" id="status-ponto"></span><span id="status-texto">Aguardando partida…</span></div>
+    <a class="link" id="link-ranking" href="index.html">ranking</a>
+    <span id="conexao">conectando…</span>
+  </header>
+
+  <main>
+    <section id="p-mira">
+      <div class="cab"><h2 id="mira-titulo">O que o backend recebe</h2><span class="modelo" id="mira-modelo">telemetria do mouse · yaw/pitch em graus</span></div>
+      <canvas id="cv-mira"></canvas>
+      <div class="legenda" id="mira-legenda">Cada ponto é uma amostra do mouse. Círculo vermelho: inimigo. Azul: refém. X: tiro.</div>
+      <canvas id="cv-vel"></canvas>
+      <div class="contadores">
+        <div><span>Acertos / tiros</span><b id="c-acertos">—</b></div>
+        <div><span>Amostras do mouse</span><b id="c-amostras">—</b></div>
+        <div><span>Velocidade agora</span><b id="c-vel">—</b></div>
+      </div>
+    </section>
+
+    <section id="p-lstm">
+      <div class="cab"><h2>Anti-cheat · LSTM</h2><span class="modelo" id="lstm-modelo">60 passos × 5 features por tiro</span></div>
+      <div class="linha"><div class="grande" id="lstm-p">—</div><div class="legenda" id="lstm-rotulo">Probabilidade média de ser humano em cada tiro. Quem decide é a equipe.</div></div>
+      <canvas id="ac-tiros"></canvas>
+      <canvas id="ac-janelas"></canvas>
+    </section>
+
+    <section id="p-cnn">
+      <div class="cab"><h2>Diagnóstico de mira · CNN</h2><span class="modelo" id="cnn-modelo">YOLO11n-cls · mapa 64 × 64</span></div>
+      <div id="cnn-corpo"><canvas id="cv-calor" width="64" height="64"></canvas><div class="barras" id="cnn-barras"><p class="vazio">Sem partida ainda</p></div></div>
+      <div class="legenda">Onde a mira parou no fim do primeiro movimento de cada flick. Centro = alvo. Direita = passou do alvo; esquerda = não chegou.</div>
+    </section>
+
+    <section id="p-mlp">
+      <div class="cab"><h2>Rank estimado · MLP</h2><span class="modelo" id="mlp-modelo">12 → 64 → 32 → 5</span></div>
+      <div id="mlp-entrada"></div>
+      <div class="barras" id="mlp-barras"><p class="vazio">Sem partida ainda</p></div>
+    </section>
+
+    <section id="p-coach">
+      <div class="cab"><h2>Coach · agente</h2><span class="modelo" id="coach-modelo">Qwen3-4B destilado · tool calling</span></div>
+      <div id="coach-passos"><p class="vazio">O coach aparece aqui no fim de cada partida.</p></div>
+    </section>
+  </main>
+
+  <footer id="tco">
+    <h2>Custo do coach</h2>
+    <div class="tco-item"><span class="rot">Chamadas no evento</span><b id="tco-chamadas">—</b><span class="det" id="tco-chamadas-det"></span></div>
+    <div class="tco-item"><span class="rot">Tokens processados</span><b id="tco-tokens">—</b><span class="det" id="tco-tokens-det"></span></div>
+    <div class="tco-item"><span class="rot">Custo até agora</span><b id="tco-agora">—</b><span class="det" id="tco-agora-det"></span></div>
+    <div class="tco-item"><span class="rot">Projeção: 1.000 jogadores</span><b id="tco-mil">—</b><span class="det" id="tco-mil-det"></span></div>
+  </footer>
+
+  <script>
+    // Servido pelo backend em /telao/bastidores.html ou aberto do arquivo (?api=http://IP:8000)
+    const api = new URLSearchParams(location.search).get('api')
+      || (location.protocol.startsWith('http') ? location.origin : 'http://localhost:8000');
+    if (new URLSearchParams(location.search).get('api')) document.getElementById('link-ranking').href = 'index.html' + location.search;
+    const $ = (id) => document.getElementById(id);
+    const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+    const C = { acento: css('--acento'), vermelho: css('--vermelho'), azul: css('--azul'), amarelo: css('--amarelo'),
+                laranja: css('--laranja'), fraco: css('--fraco'), borda: css('--borda'), texto: css('--texto') };
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const pct = (v) => v == null ? '—' : Math.round(v * 100) + '%';
+    const brl = (v) => v == null ? '—' : 'R$ ' + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2)).replace('.', ',');
+    const mil = (n) => Number(n || 0).toLocaleString('pt-BR');
+
+    function preparar(cv) {
+      const dpr = window.devicePixelRatio || 1, r = cv.getBoundingClientRect();
+      const w = Math.max(10, Math.round(r.width * dpr)), h = Math.max(10, Math.round(r.height * dpr));
+      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+      const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, r.width, r.height);
+      return [g, r.width, r.height];
+    }
+
+    // ------------------------------------------------------------ estado
+    const vivo = { sid: null, pts: [], alvos: new Map(), tiros: [], acertos: 0, nTiros: 0, nAmostras: 0, inicio: 0, duracao: 30, fim: false };
+    let ultimo = null;        // payload "bastidores" da última partida
+    let modoMira = 'vivo';    // 'vivo' | 'trajetorias'
+
+    function status(classe, html) { $('status-ponto').className = 'ponto ' + classe; $('status-texto').innerHTML = html; }
+    function nomeSessao(m) { return esc(m.apelido || (m.bot ? 'Bot de visão' : 'Treino')); }
+    function descModo(m) { return m.bot ? 'bot de visão (YOLO)' : m.ranqueado ? 'ranqueada' : 'treino ' + esc(m.modo || ''); }
+
+    // ------------------------------------------------------------ mira ao vivo
+    function novaSessao(m) {
+      Object.assign(vivo, { sid: m.session_id, pts: [], alvos: new Map(), tiros: [], acertos: 0, nTiros: 0, nAmostras: 0,
+                            inicio: performance.now(), duracao: m.duracao_s || 30, fim: false, meta: m });
+      modoMira = 'vivo';
+      $('mira-titulo').textContent = 'O que o backend recebe';
+      $('mira-modelo').textContent = 'telemetria do mouse · yaw/pitch em graus';
+      $('mira-legenda').textContent = 'Cada ponto é uma amostra do mouse. Círculo vermelho: inimigo. Azul: refém. X: tiro.';
+      $('c-acertos').textContent = '0 / 0'; $('c-amostras').textContent = '0'; $('c-vel').textContent = '—';
+      status('vivo', `<b>${nomeSessao(m)}</b> jogando · ${descModo(m)}`);
+    }
+
+    function desenharVivo() {
+      const [g, w, h] = preparar($('cv-mira'));
+      const agora = vivo.pts.length ? vivo.pts[vivo.pts.length - 1][0] : 0;
+      // enquadramento: centraliza na mira atual com folga para os alvos ativos
+      const cx = vivo.pts.length ? vivo.pts[vivo.pts.length - 1][1] : 0, cy = vivo.pts.length ? vivo.pts[vivo.pts.length - 1][2] : 0;
+      let meiaL = 40;
+      for (const a of vivo.alvos.values()) meiaL = Math.max(meiaL, Math.abs(difAng(a.yaw, cx)) * 1.2 + 5, Math.abs(a.pitch - cy) * 1.2 * w / h + 5);
+      meiaL = Math.min(meiaL, 120);
+      const esc_ = (w / 2) / meiaL;
+      const X = (yaw) => w / 2 - difAng(yaw, cx) * esc_;   // yaw cresce para a esquerda
+      const Y = (pitch) => h / 2 - (pitch - cy) * esc_;
+      grade(g, w, h, esc_, cx, cy);
+      for (const a of vivo.alvos.values()) {
+        const cor = a.classe === 'refem' ? C.azul : C.vermelho;
+        g.globalAlpha = a.sumiu ? Math.max(0, 1 - (agora - a.sumiu) / 600) : 1;
+        g.strokeStyle = cor; g.fillStyle = cor + '33'; g.lineWidth = 2;
+        g.beginPath(); g.arc(X(a.yaw), Y(a.pitch), Math.max(5, a.raio * esc_), 0, Math.PI * 2); g.fill(); g.stroke();
+      }
+      g.globalAlpha = 1;
+      const rastro = vivo.pts.filter(p => agora - p[0] < 1500);
+      for (let i = 1; i < rastro.length; i++) {
+        g.strokeStyle = C.acento; g.globalAlpha = 0.15 + 0.85 * (i / rastro.length); g.lineWidth = 2.5;
+        g.beginPath(); g.moveTo(X(rastro[i - 1][1]), Y(rastro[i - 1][2])); g.lineTo(X(rastro[i][1]), Y(rastro[i][2])); g.stroke();
+      }
+      g.globalAlpha = 1;
+      for (const t of vivo.tiros) {
+        const idade = agora - t.t; if (idade > 2500) continue;
+        g.globalAlpha = 1 - idade / 2500;
+        marcaX(g, X(t.yaw), Y(t.pitch), t.classe === 'inimigo' ? C.acento : t.classe === 'refem' ? C.vermelho : C.fraco);
+      }
+      g.globalAlpha = 1;
+      if (rastro.length) { g.fillStyle = C.texto; g.beginPath(); g.arc(X(cx), Y(cy), 4, 0, Math.PI * 2); g.fill(); }
+      if (!vivo.sid) { g.fillStyle = C.fraco; g.font = '16px Segoe UI'; g.textAlign = 'center'; g.fillText('Aguardando partida…', w / 2, h / 2); }
+      desenharVelocidade();
+    }
+    function rotulo(g, txt, x, y, alinhar = 'left') {
+      g.font = '13px Segoe UI'; g.textAlign = alinhar;
+      const w = g.measureText(txt).width, x0 = alinhar === 'center' ? x - w / 2 : alinhar === 'right' ? x - w : x;
+      g.fillStyle = 'rgba(13, 20, 34, .85)'; g.fillRect(x0 - 6, y - 14, w + 12, 20);
+      g.fillStyle = C.fraco; g.fillText(txt, x, y); g.textAlign = 'left';
+    }
+    function difAng(a, b) { return ((a - b + 540) % 360) - 180; }
+    function grade(g, w, h, escala, cx, cy) {
+      g.strokeStyle = '#1a2438'; g.lineWidth = 1; g.font = '11px Segoe UI'; g.fillStyle = '#4a5a78';
+      const passo = escala > 12 ? 5 : escala > 5 ? 10 : 20;
+      for (let d = Math.ceil((cx - w / 2 / escala) / passo) * passo; d < cx + w / 2 / escala; d += passo) {
+        const x = w / 2 - (d - cx) * escala; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
+      }
+      for (let d = Math.ceil((cy - h / 2 / escala) / passo) * passo; d < cy + h / 2 / escala; d += passo) {
+        const y = h / 2 - (d - cy) * escala; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+      }
+      rotulo(g, passo + '° por quadrado', 10, h - 10);
+    }
+    function marcaX(g, x, y, cor) {
+      g.strokeStyle = cor; g.lineWidth = 3; g.beginPath();
+      g.moveTo(x - 7, y - 7); g.lineTo(x + 7, y + 7); g.moveTo(x + 7, y - 7); g.lineTo(x - 7, y + 7); g.stroke();
+    }
+    function velocidades() {
+      const out = [];
+      for (let i = 1; i < vivo.pts.length; i++) {
+        const a = vivo.pts[i - 1], b = vivo.pts[i], dt = (b[0] - a[0]) / 1000;
+        if (dt > 0.004) out.push([b[0], Math.hypot(difAng(b[1], a[1]), b[2] - a[2]) / dt]);
+      }
+      return out;
+    }
+    function desenharVelocidade() {
+      const [g, w, h] = preparar($('cv-vel'));
+      const v = velocidades();
+      if (!v.length) { g.fillStyle = C.fraco; g.font = '12px Segoe UI'; g.fillText('velocidade da mira (°/s): aparece durante a partida', 8, 16); return; }
+      const agora = v[v.length - 1][0], janela = 4000;
+      const vis = v.filter(p => agora - p[0] < janela);
+      const max = Math.max(300, ...vis.map(p => p[1]));
+      g.strokeStyle = C.acento; g.lineWidth = 2; g.beginPath();
+      vis.forEach((p, i) => { const x = w - (agora - p[0]) / janela * w, y = h - 6 - (p[1] / max) * (h - 22); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+      g.stroke();
+      g.fillStyle = C.fraco; g.font = '11px Segoe UI'; g.fillText(`velocidade da mira (°/s) · últimos 4 s · pico ${Math.round(max)}°/s`, 8, 14);
+      for (const t of vivo.tiros) { const x = w - (agora - t.t) / janela * w; if (x > 0) { g.fillStyle = '#ffffff55'; g.fillRect(x, 18, 1.5, h - 18); } }
+      if (!vivo.fim) $('c-vel').textContent = Math.round(vis.slice(-3).reduce((s, p) => s + p[1], 0) / Math.min(3, vis.length)) + '°/s';
+    }
+
+    // ------------------------------------------------------------ trajetórias normalizadas (depois da partida)
+    function desenharTrajetorias() {
+      const [g, w, h] = preparar($('cv-mira'));
+      if (!ultimo) return;
+      const escala = Math.min(w / 2.9, h / 1.6), ox = w * 0.62, oy = h / 2;
+      const X = (u) => ox + u * escala, Y = (v) => oy - v * escala;
+      g.strokeStyle = '#1a2438'; g.lineWidth = 1;
+      for (let u = -1.25; u <= 0.75; u += 0.25) { g.beginPath(); g.moveTo(X(u), 0); g.lineTo(X(u), h); g.stroke(); }
+      g.strokeStyle = '#2c3a57'; g.setLineDash([5, 5]); g.beginPath(); g.moveTo(X(0), 0); g.lineTo(X(0), h); g.stroke(); g.setLineDash([]);
+      g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip();
+      let n = 0;
+      for (const f of ultimo.flicks) {
+        if (f.classe !== 'inimigo' || f.pontos.length < 3) continue;
+        const [, sx, sy] = f.pontos[0], D = Math.hypot(sx, sy);
+        if (D < 3 * f.raio) continue;
+        const ux = -sx / D, uy = -sy / D;           // direção início → alvo
+        const T = (x, y) => [(x * ux + y * uy) / D, (-x * uy + y * ux) / D];
+        g.strokeStyle = f.motivo === 'acerto' ? C.acento + 'aa' : C.laranja + 'aa'; g.lineWidth = 1.8; g.beginPath();
+        f.pontos.forEach((p, i) => { const [u, v] = T(p[1], p[2]); i ? g.lineTo(X(u), Y(v)) : g.moveTo(X(u), Y(v)); });
+        g.stroke();
+        if (f.tiro) { const [u, v] = T(f.tiro.x, f.tiro.y); g.fillStyle = C.texto; g.beginPath(); g.arc(X(u), Y(v), 3, 0, Math.PI * 2); g.fill(); }
+        n++;
+      }
+      g.restore();
+      g.strokeStyle = C.vermelho; g.lineWidth = 2; g.beginPath(); g.arc(X(0), Y(0), 9, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = C.texto; g.beginPath(); g.arc(X(-1), Y(0), 4, 0, Math.PI * 2); g.fill();
+      rotulo(g, '● início', X(-1), Y(0) + 26, 'center'); rotulo(g, 'alvo', X(0), h - 12, 'center'); rotulo(g, 'passou do alvo →', X(0.5), h - 12, 'center');
+      rotulo(g, `${n} flicks alinhados: todos começam no mesmo ponto e terminam no alvo`, 10, 22);
+    }
+
+    // ------------------------------------------------------------ LSTM
+    function corP(p) { return p >= 0.5 ? C.acento : p >= 0.2 ? C.amarelo : C.laranja; }
+    function rotuloAC(p) { return p >= 0.5 ? 'Humano' : p >= 0.2 ? 'Inconclusivo · a equipe revisa' : 'Movimento atípico · a equipe revisa'; }
+    function desenharLSTM() {
+      const ac = ultimo?.analises?.anticheat;
+      if (!ac) { $('lstm-p').textContent = '—'; preparar($('ac-tiros')); preparar($('ac-janelas')); return; }
+      $('lstm-p').textContent = pct(ac.p_humano); $('lstm-p').style.color = corP(ac.p_humano);
+      $('lstm-rotulo').innerHTML = `<b style="color:${corP(ac.p_humano)}">${rotuloAC(ac.p_humano)}</b><br>Média de ${ac.tiros_analisados} tiros analisados, um por um.`;
+      if (ac.ms != null) $('lstm-modelo').innerHTML = `60 × 5 por tiro · <b>${ac.ms} ms</b> CPU`;
+      // barras por tiro
+      let [g, w, h] = preparar($('ac-tiros'));
+      const pt = ac.por_tiro || [], n = pt.length, bw = Math.min(26, (w - 30) / Math.max(1, n));
+      g.font = '11px Segoe UI'; g.fillStyle = C.fraco;
+      for (const lim of [0.5, 0.2]) { const y = h - 14 - lim * (h - 22); g.strokeStyle = '#33415e'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(30, y); g.lineTo(w, y); g.stroke(); g.setLineDash([]); g.fillText(lim * 100 + '%', 2, y + 4); }
+      pt.forEach((p, i) => { const bh = Math.max(2, p.p_humano * (h - 22)); g.fillStyle = corP(p.p_humano); g.fillRect(30 + i * bw + 1, h - 14 - bh, bw - 3, bh); });
+      g.fillText('cada barra = um tiro, na ordem da partida', 30, h - 1);
+      // janelas: velocidade do tiro mais humano x mais atípico
+      [g, w, h] = preparar($('ac-janelas'));
+      const jn = ultimo.janelas; if (!jn) return;
+      const series = [[jn.mais_humano, C.acento, 'tiro mais humano'], [jn.mais_atipico, corP(jn.mais_atipico.p_humano), 'tiro mais atípico']];
+      const max = Math.max(200, ...jn.mais_humano.vel, ...jn.mais_atipico.vel);
+      const X = (i) => 30 + i / 59 * (w - 40), Y = (v) => h - 16 - v / max * (h - 40);
+      const xTiro = X(jn.tiro_ms / jn.passo_ms);
+      g.strokeStyle = '#ffffff44'; g.beginPath(); g.moveTo(xTiro, 22); g.lineTo(xTiro, h - 16); g.stroke();
+      g.fillStyle = C.fraco; g.font = '11px Segoe UI'; g.textAlign = 'center'; g.fillText('clique', xTiro, h - 3);
+      g.textAlign = 'left'; g.fillText('−500 ms', 30, h - 3); g.textAlign = 'right'; g.fillText('+250 ms', w - 10, h - 3); g.textAlign = 'left';
+      series.forEach(([s, cor, nome], k) => {
+        g.strokeStyle = cor; g.lineWidth = 2; g.beginPath(); s.vel.forEach((v, i) => i ? g.lineTo(X(i), Y(v)) : g.moveTo(X(i), Y(v))); g.stroke();
+        g.fillStyle = cor; g.fillText(`${nome} (${pct(s.p_humano)})`, 30 + k * 190, 13);
+      });
+    }
+
+    // ------------------------------------------------------------ CNN
+    const NOMES_MIRA = { consistente: 'Consistente', disperso: 'Disperso', nao_chega: 'Não chega no alvo', passa_do_alvo: 'Passa do alvo' };
+    function rampa(v) {   // fundo → verde do acento → branco
+      const a = [13, 20, 34], b = [0, 229, 160], c = [255, 255, 255];
+      const [p, q, t] = v < 0.7 ? [a, b, v / 0.7] : [b, c, (v - 0.7) / 0.3];
+      return p.map((x, i) => Math.round(x + (q[i] - x) * t));
+    }
+    function desenharCNN() {
+      const cv = $('cv-calor'), g = cv.getContext('2d'), m = ultimo?.mapa_calor;
+      g.fillStyle = '#0d1422'; g.fillRect(0, 0, 64, 64);
+      if (m) {
+        const img = g.createImageData(64, 64);
+        m.forEach((linha, y) => linha.forEach((v, x) => { const [r, gg, b] = rampa(v), k = (y * 64 + x) * 4; img.data.set([r, gg, b, 255], k); }));
+        g.putImageData(img, 0, 0);
+      }
+      g.fillStyle = '#ffffff30'; g.fillRect(31.5, 0, 1, 64); g.fillRect(0, 31.5, 64, 1);
+      const mi = ultimo?.analises?.mira;
+      if (!mi) { $('cnn-barras').innerHTML = '<p class="vazio">Sem flicks suficientes</p>'; return; }
+      if (mi.ms != null) $('cnn-modelo').innerHTML = `YOLO11n-cls · 64 × 64 · <b>${mi.ms} ms</b> CPU`;
+      barras($('cnn-barras'), Object.entries(mi.probs || { [mi.padrao]: mi.confianca }).map(([k, v]) => [NOMES_MIRA[k] || k, v]));
+    }
+    function barras(el, pares) {
+      const top = Math.max(...pares.map(p => p[1]));
+      el.innerHTML = pares.map(([n, v]) => `<div class="barra ${v === top ? 'top' : ''}"><span>${esc(n)}</span>
+        <div class="trilho"><div class="cheio" style="width:${(v * 100).toFixed(1)}%"></div></div><span class="v">${pct(v)}</span></div>`).join('');
+    }
+
+    // ------------------------------------------------------------ MLP
+    const FEAT = {
+      precisao: ['Precisão', v => pct(v)], reacao_media_ms: ['Reação média', v => Math.round(v) + ' ms'],
+      reacao_dp_ms: ['Desvio da reação', v => Math.round(v) + ' ms'], erro_medio_graus: ['Erro médio', v => v.toFixed(2) + '°'],
+      vies_yaw: ['Viés horizontal', v => v.toFixed(2) + '°'], vies_pitch: ['Viés vertical', v => v.toFixed(2) + '°'],
+      overshoot_taxa: ['Passou do alvo', v => pct(v)], vel_pico_media: ['Velocidade de pico', v => Math.round(v) + '°/s'],
+      cliques_por_alvo: ['Cliques por alvo', v => v.toFixed(2)], kps: ['Acertos/s', v => v.toFixed(2)],
+      timeouts: ['Alvos perdidos', v => Math.round(v)], acertos_refem: ['Reféns atingidos', v => Math.round(v)],
+    };
+    function desenharMLP() {
+      const rk = ultimo?.analises?.rank;
+      if (!rk) { $('mlp-entrada').innerHTML = ''; $('mlp-barras').innerHTML = '<p class="vazio">Sem partida ainda</p>'; return; }
+      if (rk.ms != null) $('mlp-modelo').innerHTML = `12 → 64 → 32 → 5 · <b>${rk.ms} ms</b> CPU`;
+      $('mlp-entrada').innerHTML = Object.entries(rk.entrada || {}).map(([k, v]) =>
+        `<div><span>${FEAT[k]?.[0] || k}</span><b>${FEAT[k] ? FEAT[k][1](v) : v}</b></div>`).join('');
+      barras($('mlp-barras'), Object.entries(rk.probs));
+    }
+
+    // ------------------------------------------------------------ coach
+    const NOMES_FERR = { get_rank: 'get_rank', anticheat_verdict: 'anticheat_verdict', diagnose_heatmap: 'diagnose_heatmap',
+                         compare_with_bot: 'compare_with_bot', set_next_drill: 'set_next_drill' };
+    function coachPensando(m) {
+      $('coach-passos').innerHTML = `<p class="pensando">${m.bot ? 'Bot de visão: o coach analisa mesmo assim…' : 'O coach está analisando a partida…'}</p>`;
+    }
+    function desenharCoach(c) {
+      if (!c) return;
+      const fonte = c.fonte === 'slm' ? '<span class="selo slm">SLM local</span>' : '<span class="selo regras">Coach por regras</span>';
+      const tok = c.uso && c.uso.chamadas_llm ? ` · ${mil(c.uso.tokens_entrada + c.uso.tokens_saida)} tokens` : '';
+      $('coach-modelo').innerHTML = `${fonte} <b>${c.ms ?? '—'} ms</b>${tok}`;
+      const passos = c.passos || [{ tipo: 'resposta', texto: c.texto }];
+      let k = 0;
+      $('coach-passos').innerHTML = passos.map(p => {
+        if (p.tipo === 'resposta') return `<div class="passo resposta">“${esc(p.texto)}”</div>`;
+        k++;
+        if (p.tipo === 'ferramenta') {
+          const args = Object.keys(p.args || {}).length ? JSON.stringify(p.args) : '';
+          return `<div class="passo"><span class="n">${k}</span><div><code>${esc(NOMES_FERR[p.nome] || p.nome)}(${esc(args)})</code>
+            <span class="res">→ ${esc(JSON.stringify(p.resultado))}</span></div></div>`;
+        }
+        return `<div class="passo ${p.tipo}"><span class="n">${k}</span><div>${esc(p.texto)}</div></div>`;
+      }).join('') + (c.drill ? `<div class="legenda">Próximo treino: ${esc(c.drill.modo)} · alvo ${c.drill.tamanho_alvo}× · ${c.drill.duracao_s} s</div>` : '');
+    }
+
+    // ------------------------------------------------------------ TCO
+    function desenharTCO(t) {
+      $('tco-chamadas').textContent = mil(t.chamadas);
+      $('tco-chamadas-det').textContent = `${t.chamadas_slm} pelo SLM · ${t.chamadas_regras} por regras`;
+      $('tco-tokens').textContent = mil(t.tokens_entrada + t.tokens_saida);
+      $('tco-tokens-det').textContent = `${mil(t.tokens_entrada)} entrada · ${mil(t.tokens_saida)} saída · ${t.segundos_slm} s de GPU`;
+      if (t.chamadas_slm) {
+        $('tco-agora').innerHTML = `<span class="local">${brl(t.custo_local_brl)}</span> <small>local</small> · ${brl(t.custo_api_brl)} <small>na API</small>`;
+        $('tco-agora-det').textContent = `local = energia do notebook (${t.premissas.watts_inferencia} W · R$ ${String(t.premissas.brl_kwh).replace('.', ',')}/kWh)`;
+      } else {
+        $('tco-agora').textContent = 'R$ 0,00';
+        $('tco-agora-det').textContent = 'SLM ainda não rodou: o coach por regras não gasta tokens';
+      }
+      const pm = t.por_mil;
+      $('tco-mil').innerHTML = `<span class="local">${brl(pm.local_brl)}</span> <small>local</small> · ${brl(pm.api_brl)} <small>na API</small>`;
+      $('tco-mil-det').textContent = `API de referência: ${t.premissas.api_nome} · ${mil(pm.tokens_medios_entrada)} + ${mil(pm.tokens_medios_saida)} tokens por chamada${pm.estimado ? ' (estimado)' : ''} · notebook não incluído`;
+    }
+
+    // ------------------------------------------------------------ partida finalizada
+    function mostrarBastidores(b) {
+      ultimo = b; modoMira = 'trajetorias';
+      vivo.fim = true;
+      $('mira-titulo').textContent = 'Trajetória de cada flick';
+      $('mira-modelo').textContent = `${b.flicks.length} alvos · normalizados pela distância`;
+      $('mira-legenda').textContent = 'Verde: alvo acertado. Laranja: alvo perdido. Ponto branco: onde o clique aconteceu. É desse alinhamento que sai o mapa de calor da CNN.';
+      $('c-acertos').textContent = `${b.stats.acertos} / ${b.stats.tiros}`;
+      $('c-amostras').textContent = `${mil(b.stats.n_amostras)}${b.stats.hz_mouse ? ' · ' + b.stats.hz_mouse + ' Hz' : ''}`;
+      $('c-vel').textContent = b.stats.vel_pico_media ? Math.round(b.stats.vel_pico_media) + '°/s pico' : '—';
+      status('pronto', `<b>${nomeSessao(b)}</b> · ${descModo(b)} · <b>${b.score}</b> pontos · precisão ${pct(b.stats.precisao)}`);
+      desenharTudo();
+    }
+    function desenharTudo() {
+      modoMira === 'vivo' ? desenharVivo() : desenharTrajetorias();
+      desenharLSTM(); desenharCNN(); desenharMLP();
+    }
+
+    // ------------------------------------------------------------ WebSocket
+    function conectar() {
+      const ws = new WebSocket(api.replace(/^http/, 'ws') + '/ws/telao');
+      ws.onopen = () => { $('conexao').textContent = 'ao vivo'; };
+      ws.onclose = () => { $('conexao').textContent = `sem conexão com ${api}: reconectando…`; setTimeout(conectar, 1500); };
+      ws.onmessage = (ev) => {
+        const m = JSON.parse(ev.data);
+        switch (m.tipo) {
+          case 'sessao_inicio': novaSessao(m); break;
+          case 'mira_ao_vivo':
+            if (m.session_id !== vivo.sid) novaSessao({ session_id: m.session_id, apelido: null });
+            vivo.pts.push(...m.pts); vivo.nAmostras += m.pts.length;
+            if (vivo.pts.length > 400) vivo.pts.splice(0, vivo.pts.length - 400);
+            $('c-amostras').textContent = mil(vivo.nAmostras) + '+';
+            break;
+          case 'alvo_ao_vivo':
+            if (m.session_id !== vivo.sid) break;
+            if (m.evento === 'spawn') vivo.alvos.set(m.alvo, { yaw: m.yaw, pitch: m.pitch, raio: m.raio_graus || 1, classe: m.classe });
+            else { const a = vivo.alvos.get(m.alvo); if (a) a.sumiu = m.t; setTimeout(() => vivo.alvos.delete(m.alvo), 700); }
+            break;
+          case 'tiro_ao_vivo':
+            if (m.session_id !== vivo.sid) break;
+            vivo.tiros.push(m); vivo.nTiros++; vivo.acertos += m.classe === 'inimigo';
+            $('c-acertos').textContent = `${vivo.acertos} / ${vivo.nTiros}`;
+            break;
+          case 'resultado': status('pronto', `<b>${esc(m.apelido || 'Treino')}</b> terminou · IAs analisando…`); break;
+          case 'bastidores': mostrarBastidores(m); coachPensando(m); break;
+          case 'coach': desenharCoach(m); break;
+          case 'tco': desenharTCO(m); break;
+        }
+      };
+    }
+
+    function loop() { if (modoMira === 'vivo') desenharVivo(); requestAnimationFrame(loop); }
+    window.addEventListener('resize', desenharTudo);
+
+    // Recarregou a página no meio do evento: mostra a última partida e o custo acumulado
+    fetch(api + '/api/bastidores/ultima').then(r => r.ok ? r.json() : null).then(b => {
+      if (b && !vivo.sid) { mostrarBastidores(b); desenharCoach(b.coach); }
+    }).catch(() => {});
+    fetch(api + '/api/tco').then(r => r.ok ? r.json() : null).then(t => t && desenharTCO(t)).catch(() => {});
+    conectar();
+    desenharTudo();
+    loop();
+  </script>
+</body>
+</html>

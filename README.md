@@ -21,7 +21,7 @@ Métricas e curvas de treino: `ml/modelos/relatorios/`. Os modelos de comportame
 | `docs/CONTRATO.md` | Mensagens e rotas entre jogo, backend e telão. Leia antes de mudar qualquer integração |
 | `game/` | Jogo 3D (TypeScript + Three.js + Vite), bot de visão e modo de geração de dataset |
 | `server/` | Backend (FastAPI): sessões, telemetria, pontuação, ranking, análises e coach |
-| `telao/` | Ranking ao vivo, servido pelo backend em `/telao` |
+| `telao/` | Ranking ao vivo (`/telao/`) e telão de bastidores (`/telao/bastidores.html`), servidos pelo backend |
 | `ml/` | Simulador, geração de dados, treino e modelos ONNX |
 | `coach/` | Dataset sintético (Evol-Instruct), notebook do Colab (QLoRA) e Modelfile do Ollama |
 
@@ -44,9 +44,26 @@ npm install
 npm run build
 npm run preview -- --port 5173       & rem abra http://localhost:5173 em tela cheia
 
-:: 3) telão (segundo monitor)
-:: http://localhost:8000/telao/   (ou abra telao/index.html direto; outro backend: index.html?api=http://IP:8000)
+:: 3) telões (segundo monitor ou TV)
+:: http://localhost:8000/telao/                  ranking ao vivo
+:: http://localhost:8000/telao/bastidores.html   o que cada IA viu na última partida
+:: (ou abra os arquivos direto; outro backend: ?api=http://IP:8000)
 ```
+
+### Telão de bastidores
+
+Mostra, ao vivo, o que o backend recebe do mouse e, no fim de cada partida, a entrada e a saída de cada IA:
+
+| Painel | O que aparece |
+| --- | --- |
+| Mira | Durante a partida: rastro da mira, alvos e tiros em graus. Depois: todos os flicks alinhados (início → alvo), a mesma ideia do mapa de calor |
+| Anti-cheat (LSTM) | Probabilidade de humano em cada tiro e a velocidade da mira no tiro mais humano e no mais atípico |
+| Diagnóstico de mira (CNN) | O mapa de calor 64 × 64 que entra na rede e a probabilidade de cada padrão |
+| Rank (MLP) | As 12 métricas de entrada e a probabilidade de cada faixa |
+| Coach (agente) | Cada ferramenta que o SLM chamou, com argumentos e resultado, a resposta final e o tempo |
+| Custo do coach (TCO) | Tokens gastos no evento e o custo do SLM local (energia) contra o mesmo volume numa API paga |
+
+As premissas do custo (preço da API, dólar, potência do notebook e tarifa de energia) ficam em `server/app/config.py` → `TCO` e podem ser trocadas por variáveis de ambiente. Recarregar a página mostra a última partida (`GET /api/bastidores/ultima`).
 
 ### Controles
 

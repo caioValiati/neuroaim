@@ -127,33 +127,57 @@ def _mensagem_rodada(stats: dict, pergunta: str | None) -> str:
     return msg
 
 
+def _tokens_estimados(mensagens: list[dict]) -> int:
+    """Estimativa grosseira para comparar custos quando o SLM não rodou: ≈ 3,5 caracteres por token em PT-BR,
+    vezes 3 porque o agente reenvia o histórico a cada rodada de ferramentas (2 consultas + a resposta)."""
+    return round(len(json.dumps(mensagens, ensure_ascii=False) + json.dumps(FERRAMENTAS)) / 3.5 * 3)
+
+
+def _resumo(conteudo: dict) -> dict:
+    """Versão curta do resultado de uma ferramenta, para o log do agente no telão de bastidores."""
+    return {k: v for k, v in conteudo.items() if k not in ("por_tiro", "entrada", "suspeitos", "ms")}
+
+
 def treinar(stats: dict, analises: dict, pergunta: str | None = None) -> dict:
-    """Tenta o SLM via Ollama com tool calling; cai para as regras em qualquer falha."""
+    """Tenta o SLM via Ollama com tool calling; cai para as regras em qualquer falha.
+
+    Além da dica, devolve `passos` (o que o agente fez, na ordem) e `uso` (tokens e tempo), que o
+    telão de bastidores mostra junto com o painel de custo (TCO).
+    """
     inicio = time.monotonic()
     resultados = resultados_ferramentas(stats, analises)
     mensagens = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": _mensagem_rodada(stats, pergunta)}]
     usadas: list[str] = []
+    passos: list[dict] = [{"tipo": "entrada", "texto": "Estatísticas da rodada injetadas no prompt (get_stats)"}]
+    uso = {"tokens_entrada": 0, "tokens_saida": 0, "chamadas_llm": 0}
     drill = None
+    motivo = None
     try:
         with httpx.Client(timeout=TIMEOUT_S) as cli:
             for _ in range(MAX_FERRAMENTAS + 2):
                 restante = TIMEOUT_S - (time.monotonic() - inicio)
                 if restante <= 0:
-                    raise TimeoutError
+                    raise TimeoutError(f"passou de {TIMEOUT_S:g} s")
                 r = cli.post(f"{OLLAMA_URL}/api/chat", timeout=restante, json={
                     "model": MODELO, "messages": mensagens, "tools": FERRAMENTAS, "stream": False,
                     "think": False, "options": {"temperature": 0.4, "num_predict": 220},
                 })
                 r.raise_for_status()
-                msg = r.json()["message"]
+                corpo = r.json()
+                uso["tokens_entrada"] += int(corpo.get("prompt_eval_count") or 0)
+                uso["tokens_saida"] += int(corpo.get("eval_count") or 0)
+                uso["chamadas_llm"] += 1
+                msg = corpo["message"]
                 mensagens.append(msg)
                 chamadas = msg.get("tool_calls") or []
                 if not chamadas:
                     texto = _limpar(msg.get("content", ""))
                     if not texto:
                         raise ValueError("resposta vazia")
+                    passos.append({"tipo": "resposta", "texto": texto})
                     return {"texto": texto, "drill": validar_drill(drill or DRILL_PADRAO), "fonte": "slm",
-                            "ferramentas": usadas, "ms": round((time.monotonic() - inicio) * 1000)}
+                            "ferramentas": usadas, "passos": passos, "uso": uso,
+                            "ms": round((time.monotonic() - inicio) * 1000)}
                 for c in chamadas:
                     nome = c["function"]["name"]
                     args = c["function"].get("arguments") or {}
@@ -167,10 +191,22 @@ def treinar(stats: dict, analises: dict, pergunta: str | None = None) -> dict:
                         conteudo = resultados[nome]
                     else:
                         conteudo = {"erro": "ferramenta indisponível ou limite atingido"}
+                    passos.append({"tipo": "ferramenta", "nome": nome, "args": args, "resultado": _resumo(conteudo)})
                     mensagens.append({"role": "tool", "tool_name": nome, "content": json.dumps(conteudo, ensure_ascii=False)})
-    except Exception:
-        pass
+            motivo = "o agente não terminou dentro do limite de passos"
+    except httpx.ConnectError:
+        motivo = "Ollama desligado"
+    except (httpx.TimeoutException, TimeoutError):
+        motivo = f"SLM passou do tempo limite ({TIMEOUT_S:g} s)"
+    except Exception as e:
+        motivo = f"falha no SLM: {type(e).__name__}"
     r = treinar_por_regras(stats, analises)
+    passos.append({"tipo": "fallback", "texto": f"Coach por regras assumiu: {motivo}"})
+    passos.append({"tipo": "resposta", "texto": r["texto"]})
+    r["passos"] = passos
+    uso["tokens_estimados"] = _tokens_estimados(mensagens)
+    r["uso"] = uso
+    r["motivo_fallback"] = motivo
     r["ms"] = round((time.monotonic() - inicio) * 1000)
     return r
 

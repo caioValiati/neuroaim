@@ -174,3 +174,21 @@ def ranking(limite: int = 10, com_contato: bool = False) -> list[dict]:
             item["contato"] = r["contato"]
         out.append(item)
     return out
+
+
+def coach_usos() -> list[dict]:
+    """Uso do coach (fonte, tokens, ms) de todas as sessões finalizadas, para o painel de TCO."""
+    with connect() as c:
+        rows = c.execute("SELECT analises_json FROM sessions WHERE finalizado_em IS NOT NULL AND analises_json IS NOT NULL").fetchall()
+    out = []
+    for r in rows:
+        coach = (json.loads(r["analises_json"]) or {}).get("coach") or {}
+        if coach:
+            out.append({"fonte": coach.get("fonte"), "ms": coach.get("ms"), **(coach.get("uso") or {})})
+    return out
+
+
+def ultima_sessao_finalizada() -> str | None:
+    with connect() as c:
+        row = c.execute("SELECT id FROM sessions WHERE finalizado_em IS NOT NULL ORDER BY finalizado_em DESC LIMIT 1").fetchone()
+    return row["id"] if row else None

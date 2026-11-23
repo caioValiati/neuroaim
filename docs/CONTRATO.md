@@ -86,7 +86,18 @@ Só leitura. O backend envia:
 {"tipo": "ranking", "top": [{"pos": 1, "apelido": "Coldzinho", "score": 3120, "precisao": 0.82, "reacao_ms": 412, "status": "pendente"}]}
 {"tipo": "sessao_ao_vivo", "session_id": "…", "apelido": "…", "t": 12000, "acertos": 9, "tiros": 11}
 {"tipo": "resultado", "session_id": "…", "apelido": "…", "score": 2350, "stats": {…}, "analises": {…}}
+
+// telão de bastidores (o telão do ranking ignora estes tipos)
+{"tipo": "sessao_inicio", "session_id": "…", "apelido": "…", "modo": "refem", "ranqueado": true, "bot": false, "duracao_s": 30}
+{"tipo": "mira_ao_vivo", "session_id": "…", "pts": [[t, yaw, pitch], …]}           // até 8 pontos por lote do jogo
+{"tipo": "alvo_ao_vivo", "session_id": "…", "evento": "spawn" | "despawn", "t", "alvo", "classe", "yaw", "pitch", "raio_graus", "motivo"}
+{"tipo": "tiro_ao_vivo", "session_id": "…", "t", "yaw", "pitch", "classe"}
+{"tipo": "bastidores", "session_id": "…", "score", "stats", "analises", "flicks": [...], "mapa_calor": [[64 × 64]], "janelas": {...}}
+{"tipo": "coach", "session_id": "…", "texto", "drill", "fonte": "slm" | "regras", "passos": [...], "uso": {"tokens_entrada", "tokens_saida", ...}, "ms"}
+{"tipo": "tco", "chamadas", "tokens_entrada", "tokens_saida", "custo_local_brl", "custo_api_brl", "por_mil": {...}, "premissas": {...}}
 ```
+
+`GET /api/bastidores/ultima`, `GET /api/bastidores/{session_id}` e `GET /api/tco` devolvem o mesmo conteúdo para quem abrir a página no meio do evento.
 
 ## Pontuação (calculada no backend)
 
