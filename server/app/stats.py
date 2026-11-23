@@ -31,6 +31,23 @@ def _janela(amostras: list[list[float]], t0: float, t1: float) -> list[list[floa
     return [s for s in amostras if t0 <= s[0] <= t1]
 
 
+def trajetoria_suave(jan: list[list[float]], passo_ms: float = 5.0) -> tuple[list[float], list[float], list[float], list[float]]:
+    """Reamostra a mira numa grade regular de `passo_ms` e devolve (t, yaw, pitch, velocidade em °/s).
+
+    Os carimbos de tempo do mouse no navegador não são regulares; derivar amostra a amostra gera picos
+    falsos de velocidade. Na grade regular a velocidade fica estável (mesmo cálculo no treino e no jogo).
+    """
+    if len(jan) < 2 or jan[-1][0] - jan[0][0] < 2 * passo_ms:
+        return [], [], [], []
+    ts = [s[0] for s in jan]
+    n = int((ts[-1] - ts[0]) / passo_ms) + 1
+    grade = [ts[0] + i * passo_ms for i in range(n)]
+    yaw = _interp(grade, ts, [s[3] for s in jan], angular=True)
+    pitch = _interp(grade, ts, [s[4] for s in jan])
+    vel = [math.hypot(wrap180(y1 - y0), p1 - p0) / (passo_ms / 1000) for y0, p0, y1, p1 in zip(yaw, pitch, yaw[1:], pitch[1:])]
+    return grade, yaw, pitch, vel
+
+
 def calcular_stats(eventos: list[dict], duracao_s: float) -> dict:
     spawns = {e["alvo"]: e for e in eventos if e.get("tipo") == "spawn"}
     tiros = [e for e in eventos if e.get("tipo") == "tiro"]
@@ -73,11 +90,7 @@ def calcular_stats(eventos: list[dict], duracao_s: float) -> dict:
         )
         if progresso_max > limite:
             overshoots += 1
-        vels = [
-            dist_ang(b[3], b[4], a[3], a[4]) / ((b[0] - a[0]) / 1000.0)
-            for a, b in zip(jan, jan[1:])
-            if b[0] - a[0] > 0.5
-        ]
+        _, _, _, vels = trajetoria_suave(jan)
         if vels:
             picos.append(max(vels))
 
@@ -198,11 +211,12 @@ def pontos_primario(eventos: list[dict]) -> list[tuple[float, float]]:
         D = math.hypot(vy, vp)
         if D < 3 * sp.get("raio_graus", 1.0):
             continue                       # alvo muito perto: não é um flick
-        vel = [dist_ang(b[3], b[4], a[3], a[4]) / max(b[0] - a[0], 0.5) for a, b in zip(jan, jan[1:])]
+        _, gy, gp, vel = trajetoria_suave(jan)
+        if not vel:
+            continue
         pico = max(range(len(vel)), key=vel.__getitem__)
         fim = next((k for k in range(pico, len(vel)) if vel[k] < 0.15 * vel[pico]), len(vel) - 1)
-        s = jan[fim + 1]
-        ey, ep = wrap180(s[3] - sp["yaw"]), s[4] - sp["pitch"]
+        ey, ep = wrap180(gy[fim + 1] - sp["yaw"]), gp[fim + 1] - sp["pitch"]
         ux, uy = vy / D, vp / D
         pontos.append(((ey * ux + ep * uy) / D, (-ey * uy + ep * ux) / D))
     return pontos

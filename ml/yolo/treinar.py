@@ -1,6 +1,7 @@
 """Fine-tuning do YOLO11n (pesos COCO) no dataset gerado pelo jogo.
 
-Uso: python ml/yolo/treinar.py <pasta_do_dataset> [epocas] [imgsz] [device]
+Uso: python ml/yolo/treinar.py <pasta_do_dataset> [epocas] [imgsz] [device] [pesos_iniciais]
+pesos_iniciais: padrão yolo11n.pt (COCO); use o best.pt anterior para ajustar a um mapa novo mais rápido.
 Em GPU (Colab/RTX 4060): device=0, imgsz=640, epocas=60. Em CPU: imgsz=416, epocas=20.
 """
 import shutil
@@ -13,10 +14,11 @@ dataset = Path(sys.argv[1]).resolve()
 epocas = int(sys.argv[2]) if len(sys.argv) > 2 else 20
 imgsz = int(sys.argv[3]) if len(sys.argv) > 3 else 416
 device = sys.argv[4] if len(sys.argv) > 4 else "cpu"
+pesos = sys.argv[5] if len(sys.argv) > 5 else "yolo11n.pt"
 saida = Path(__file__).resolve().parents[1] / "modelos"
 saida.mkdir(exist_ok=True)
 
-modelo = YOLO("yolo11n.pt")                      # transfer learning: backbone pré-treinado no COCO
+modelo = YOLO(pesos)                             # transfer learning: COCO (ou o modelo anterior)
 modelo.train(
     data=str(dataset / "data.yaml"), epochs=epocas, imgsz=imgsz, batch=16, device=device,
     workers=2, patience=8, project=str(Path(__file__).resolve().parents[1] / "runs"), name="yolo", exist_ok=True,

@@ -26,6 +26,7 @@ SYSTEM = (
     "Use só números que vieram das estatísticas ou das ferramentas. Fale apenas de mira e do jogo."
 )
 
+LIMIAR_SUSPEITA = 0.2      # abaixo disso o coach comenta; a decisão é sempre da equipe
 DRILL_PADRAO = {"modo": "flick", "tamanho_alvo": 1.0, "velocidade": 0, "duracao_s": 30}
 
 FERRAMENTAS = [
@@ -91,9 +92,10 @@ def treinar_por_regras(stats: dict, analises: dict) -> dict:
     abertura = f"Rank estimado: {faixa}. " if faixa else ""
 
     p_humano = (analises.get("anticheat") or {}).get("p_humano")
-    if p_humano is not None and p_humano < 0.5:
-        texto = (f"O anti-cheat te deu só {round(p_humano * 100)}% de chance de ser humano: movimentos rápidos e retos demais. "
-                 "Se foi você mesmo, parabéns pelo reflexo; a equipe vai revisar o replay.")
+    # limiar baixo de propósito: um falso positivo (chamar humano de bot) é pior que deixar passar
+    if p_humano is not None and p_humano < LIMIAR_SUSPEITA:
+        texto = ("O anti-cheat achou seus movimentos parecidos com os de um bot. Isso acontece com quem é muito rápido; "
+                 "a equipe revisa o replay e nada muda no seu placar até lá.")
         return {"texto": abertura + texto, "drill": validar_drill({"modo": "refem", "tamanho_alvo": 1.0, "duracao_s": 30}),
                 "fonte": "regras", "ferramentas": []}
     if stats.get("acertos_refem", 0) > 0:

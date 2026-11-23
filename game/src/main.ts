@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { Alvos } from './alvos';
+import { Arma } from './arma';
 import { BotVisao } from './bot';
 import { DEG } from './angulos';
 import { api, ErroApi, online, type Jogador } from './api';
 import { criarArena } from './arena';
 import { som } from './audio';
 import { JOGO, type Modo } from './config';
+import { Jogador as Movimento } from './jogador';
 import { Mira } from './mira';
 import { gerarQuadro } from './dataset';
 import { Partida, type ResultadoPartida } from './partida';
@@ -17,19 +19,29 @@ const qualidadeBaixa = new URLSearchParams(location.search).get('qualidade') ===
 const renderer = new THREE.WebGLRenderer({ antialias: !qualidadeBaixa, powerPreference: 'high-performance' });
 renderer.setPixelRatio(qualidadeBaixa ? 0.5 : Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.3;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = !qualidadeBaixa;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.autoClear = false;                      // o mapa e a arma são desenhados em duas passadas
 palco.appendChild(renderer.domElement);
 
 const cena = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(fovVertical(JOGO.fov), window.innerWidth / window.innerHeight, 0.05, 200);
+const camera = new THREE.PerspectiveCamera(fovVertical(JOGO.fov), window.innerWidth / window.innerHeight, 0.1, 120);   // near/far justos = menos z-fighting
 const olho = new THREE.Vector3(0, JOGO.alturaOlhos, 0);
 camera.position.copy(olho);
 camera.rotation.order = 'YXZ';
 criarArena(cena);
 
+const arma = new Arma(cena, camera);
+arma.redimensionar(window.innerWidth / window.innerHeight);
+const movimento = new Movimento(olho);
 const alvos = new Alvos(cena, olho);
 void alvos.carregarModelos();
 const mira = new Mira(renderer.domElement);
 const partida = new Partida(camera, mira, alvos);
+partida.aoDisparo = () => arma.disparar();
 const bot = new BotVisao(renderer.domElement, document.getElementById('visao-bot') as HTMLCanvasElement, mira, partida);
 void bot.carregar().then((ok) => document.getElementById('btn-bot')!.classList.toggle('oculto', !ok));
 
@@ -44,12 +56,21 @@ window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.fov = fovVertical(JOGO.fov);
   camera.updateProjectionMatrix();
+  arma.redimensionar(window.innerWidth / window.innerHeight);
 });
 
+let ultimoQuadro = performance.now();
 function loop(agora: number): void {
+  const dt = Math.min(0.05, (agora - ultimoQuadro) / 1000);
+  ultimoQuadro = agora;
+  movimento.atualizar(dt, mira.yaw);
+  camera.position.copy(olho);
   partida.tick(agora);
   camera.rotation.set(mira.pitch * DEG, mira.yaw * DEG, 0);
+  arma.atualizar(dt, mira.yaw, mira.pitch, movimento.velocidade);
+  renderer.clear();
   renderer.render(cena, camera);
+  arma.desenhar(renderer);
   bot.aposRender();
   requestAnimationFrame(loop);
 }
@@ -62,7 +83,7 @@ if (modoDataset) {
   (window as unknown as { neuroaimDataset: unknown }).neuroaimDataset = {
     quadro: async (seed: number) => {
       await pronto;
-      return gerarQuadro({ seed, renderer, cena, camera, alvos, fovH: JOGO.fov });
+      return gerarQuadro({ seed, renderer, cena, camera, alvos, fovH: JOGO.fov, arma });
     },
   };
 } else {
@@ -184,6 +205,8 @@ async function comecar(): Promise<void> {
   $('mira-centro').classList.remove('oculto');
   $('hud-modo').textContent = pendente.bot ? 'Bot de visão jogando' : pendente.ranqueado ? `Ranqueada · ${pendente.jogador!.apelido}` : `Treino · ${modo}`;
   if (pendente.bot) bot.ligar();
+  movimento.reiniciar();
+  movimento.livre = !pendente.ranqueado && !pendente.bot;   // ranqueada e bot: todos do mesmo lugar
   drillSugerido = null;
   $('btn-coach').classList.add('oculto');
   const res = await partida.iniciar({ sessionId, modo, seed, duracaoS, ranqueado: pendente.ranqueado, escalaAlvo: pendente.drill?.tamanho_alvo });
@@ -228,7 +251,13 @@ partida.ouvinte = (ev, p, restante) => {
     $('hud-tempo').textContent = (restante / 1000).toFixed(1);
     $('hud-score').textContent = String(p.score);
     $('hud-prec').textContent = p.tiros ? `${Math.round(p.precisao * 100)}%` : '—';
-  } else if (ev === 'refem') {
+  } else if (ev === 'acerto' || ev === 'refem') {
+    const h = $('hitmarker');
+    h.classList.toggle('refem', ev === 'refem');
+    h.classList.add('ativo');
+    window.setTimeout(() => h.classList.remove('ativo'), 60);
+  }
+  if (ev === 'refem') {
     const f = $('flash');
     f.classList.add('refem');
     window.setTimeout(() => f.classList.remove('refem'), 30);
@@ -240,6 +269,14 @@ document.addEventListener('pointerlockchange', () => {
   if (mira.travado) mostrar(null);
   else mostrar('pausa');
 });
+
+/** O anti-cheat nunca acusa: abaixo do limiar, só sinaliza para a equipe revisar o replay. */
+function rotuloAntiCheat(p: number): string {
+  const pct = `${Math.round(p * 100)}% humano`;
+  if (p >= 0.5) return `Humano · ${pct}`;
+  if (p >= 0.2) return `Inconclusivo · ${pct} · a equipe revisa`;
+  return `Movimento atípico · ${pct} · a equipe revisa`;
+}
 
 async function mostrarResultado(res: ResultadoPartida): Promise<void> {
   const srv = res.servidor as { score: number; stats: Record<string, number | null>; analises: Record<string, unknown> } | null;
@@ -268,7 +305,7 @@ async function mostrarResultado(res: ResultadoPartida): Promise<void> {
   const an = (srv?.analises ?? {}) as Record<string, Record<string, unknown> | null>;
   const ia: [string, string][] = [
     ['Rank estimado (MLP)', an.rank ? String(an.rank.faixa) : 'em treinamento'],
-    ['Anti-cheat (LSTM)', an.anticheat ? `${Math.round(Number(an.anticheat.p_humano) * 100)}% humano` : 'em treinamento'],
+    ['Anti-cheat (LSTM)', an.anticheat ? rotuloAntiCheat(Number(an.anticheat.p_humano)) : 'em treinamento'],
     ['Diagnóstico da mira (CNN)', an.mira ? String(an.mira.rotulo ?? an.mira.padrao) : 'em treinamento'],
     ['Coach', servidorOnline && res.servidor ? 'analisando a rodada…' : 'disponível com o backend ligado'],
   ];

@@ -57,7 +57,7 @@ def test_coach_cai_para_regras_sem_ollama(monkeypatch):
 
 def test_coach_avisa_suspeita_do_anticheat():
     r = coach.treinar_por_regras({"precisao": 1.0, "acertos_refem": 0}, {"anticheat": {"p_humano": 0.02}})
-    assert "anti-cheat" in r["texto"]
+    assert "anti-cheat" in r["texto"] and "bot" in r["texto"]
 
 
 def test_drill_sempre_dentro_dos_limites():

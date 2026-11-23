@@ -70,3 +70,6 @@ label.sens input { width: 90px; }
 @media (max-width: 640px) { .grade-stats { grid-template-columns: repeat(2, 1fr); } .grade-ia { grid-template-columns: 1fr; } }
 body.modo-dataset .tela, body.modo-dataset #toast { display: none !important; }
 #visao-bot { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+#hitmarker { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.8); pointer-events: none; z-index: 6; opacity: 0; transition: opacity .18s, transform .18s; filter: drop-shadow(0 0 2px #000); }
+#hitmarker.ativo { opacity: 1; transform: translate(-50%, -50%) scale(1); transition: none; }
+#hitmarker.refem line { stroke: #ff4b4b; }

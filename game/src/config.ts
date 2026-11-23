@@ -6,7 +6,13 @@ export const JOGO = {
   fov: 103,                    // FOV horizontal estilo Valorant/CS
   grausPorContagem: 0.07,      // graus de rotação por contagem do mouse com sens 1.0
   alturaOlhos: 1.7,            // metros
-  arena: { largura: 40, profundidade: 40, altura: 10 },
+  arena: { largura: 44, profundidade: 44, altura: 16 },
+  movimento: {
+    area: { xMin: -4, xMax: 4, zMin: -2, zMax: 4 },   // área demarcada no chão (metros)
+    velocidade: 5,             // m/s (Shift = andar devagar)
+    aceleracao: 12,
+    pulo: 5.5,                 // m/s iniciais
+  },
   alvo: {
     raioInimigo: 0.35,         // metros
     raioRefem: 0.45,

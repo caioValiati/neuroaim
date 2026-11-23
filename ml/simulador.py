@@ -44,7 +44,7 @@ class Perfil:
 
 def perfil_humano(rng: random.Random, habilidade: float | None = None, padrao: str | None = None) -> Perfil:
     h = rng.betavariate(2, 2) if habilidade is None else habilidade
-    p = Perfil(tipo="humano", habilidade=h, sens=rng.uniform(0.6, 2.0), hz=rng.choice([125, 500, 1000, 1000]))
+    p = Perfil(tipo="humano", habilidade=h, sens=rng.uniform(0.6, 2.0), hz=rng.choice([125, 250, 500, 1000, 1000]))
     p.dispersao = 0.03 + 0.09 * (1 - h)
     p.ganho = rng.gauss(1.0, 0.03)
     padrao = padrao or rng.choices(["consistente", "passa_do_alvo", "nao_chega", "disperso"], [0.4, 0.22, 0.22, 0.16])[0]
@@ -55,6 +55,8 @@ def perfil_humano(rng: random.Random, habilidade: float | None = None, padrao: s
     elif padrao == "disperso":
         p.dispersao = rng.uniform(0.14, 0.22)
     p.extra["padrao"] = padrao
+    # rapidez do braço: jogadores reais fazem flicks de 30° em ~150–350 ms (1 = ritmo base da Lei de Fitts)
+    p.extra["rapidez"] = rng.uniform(0.45, 1.1)
     return p
 
 
@@ -122,7 +124,18 @@ def simular_partida(perfil: Perfil, seed: int, duracao_s: float = 30.0, modo: st
                 p += rng.gauss(0, 0.02)
             dx, dy = mira.ir_para(y, p)
             if dx or dy:
-                amostras.append([round(t0 + f * (t1 - t0), 1), dx, dy, round(mira.yaw, 3), round(mira.pitch, 3)])
+                tt = t0 + f * (t1 - t0)
+                if perfil.tipo == "humano":      # carimbo de tempo do navegador não é perfeitamente regular
+                    tt += rng.gauss(0, dt * 0.2)
+                amostras.append([round(tt, 1), dx, dy, round(mira.yaw, 3), round(mira.pitch, 3)])
+
+    def _deriva(t0: float, t1: float, h: float) -> None:
+        """Movimento lento e irregular do mouse entre os alvos (a maioria dos humanos não fica parada)."""
+        if t1 <= t0 or rng.random() < 0.15:
+            return
+        vy_, vp_ = rng.gauss(0, 3 + 6 * (1 - h)), rng.gauss(0, 2 + 3 * (1 - h))     # graus por segundo
+        ys_, ps_, dur = mira.yaw, mira.pitch, (t1 - t0) / 1000
+        mover(t0, t1, lambda f: (ys_ + vy_ * f * dur + 0.3 * math.sin(f * 7), ps_ + vp_ * f * dur))
 
     while t < fim - 200:
         classe = "refem" if modo == "refem" and rng_alvos.random() < ALVO["chance_refem"] else "inimigo"
@@ -143,6 +156,8 @@ def simular_partida(perfil: Perfil, seed: int, duracao_s: float = 30.0, modo: st
                 ev.append({"tipo": "despawn", "t": round(t_tiro, 1), "alvo": alvo_id, "motivo": "acerto"})
                 t = t_tiro
             else:
+                if perfil.tipo == "humano":
+                    _deriva(t, t + vida, perfil.habilidade)
                 t += vida
                 ev.append({"tipo": "despawn", "t": round(t, 1), "alvo": alvo_id, "motivo": "timeout"})
             alvo_id += 1
@@ -169,8 +184,9 @@ def simular_partida(perfil: Perfil, seed: int, duracao_s: float = 30.0, modo: st
         else:
             h = perfil.habilidade
             reacao = rng.lognormvariate(math.log(300 - 120 * h), 0.18)
+            _deriva(t, t + reacao, h)
             t_cur = t + reacao
-            cy, cp = y0, p0
+            cy, cp = mira.yaw, mira.pitch
             alvo_y, alvo_p = yaw, pitch
             for sub in range(3):
                 dyaw, dp = _wrap(alvo_y - cy), alvo_p - cp
@@ -183,11 +199,14 @@ def simular_partida(perfil: Perfil, seed: int, duracao_s: float = 30.0, modo: st
                 fy = cy + dyaw * ganho - uy * d * lat
                 fp = cp + dp * ganho + ux * d * lat
                 mt = (80 - 30 * h) + (110 - 45 * h) * math.log2(d / (2 * raio) + 1)  # Lei de Fitts
-                mt *= rng.uniform(0.85, 1.15)
+                mt *= perfil.extra.get("rapidez", 1.0) * rng.uniform(0.85, 1.15)
                 ys, ps = cy, cp
                 mover(t_cur, t_cur + mt, lambda f, ys=ys, ps=ps, fy=fy, fp=fp: (ys + _wrap(fy - ys) * _min_jerk(f), ps + (fp - ps) * _min_jerk(f)))
-                t_cur += mt + rng.uniform(15, 50)
+                t_cur += mt + rng.uniform(0, 45)
                 cy, cp = mira.yaw, mira.pitch
+                # cliques "de ansiedade": jogadores menos experientes atiram durante a correção e erram
+                if math.hypot(_wrap(alvo_y - cy), alvo_p - cp) > raio and rng.random() < 0.05 + 0.3 * (1 - h):
+                    _tiro(ev, amostras, t_cur - rng.uniform(0, 20), mira, alvo_id, classe, yaw, pitch, acertou=False)
                 if sub == 0 and rng.random() < 0.15 + 0.3 * (1 - h):
                     break  # impulsivo: atira logo após o primeiro movimento, acertando ou não
                 if math.hypot(_wrap(alvo_y - cy), alvo_p - cp) < raio * 0.9 and rng.random() < 0.55 + 0.4 * h:

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Alvos, type Alvo } from './alvos';
-import { DEG, wrap180 } from './angulos';
+import { anguloDe, DEG, wrap180 } from './angulos';
 import { som } from './audio';
 import { JOGO, type Classe, type Modo } from './config';
 import type { Mira } from './mira';
@@ -46,6 +46,7 @@ export class Partida {
   private fimResolver: ((r: ResultadoPartida) => void) | null = null;
   private raycaster = new THREE.Raycaster();
   ouvinte: ((ev: Evento, p: Placar, restanteMs: number) => void) | null = null;
+  aoDisparo: (() => void) | null = null;
 
   constructor(private camera: THREE.PerspectiveCamera, private mira: Mira, private alvos: Alvos) {}
 
@@ -105,6 +106,7 @@ export class Partida {
     if (!this.rodando) return;
     const t = performance.now() - this.inicio;
     som.tiro();
+    this.aoDisparo?.();
     this.placar.tiros++;
     // Usa a mira ATUAL, não a do último frame desenhado: o mouse pode ter andado desde então.
     this.camera.rotation.set(this.mira.pitch * DEG, this.mira.yaw * DEG, 0);
@@ -112,12 +114,14 @@ export class Partida {
     this.raycaster.setFromCamera(new THREE.Vector2(0, 0), this.camera);
     const hit = this.alvos.atingido(this.raycaster);
     const a = this.atual;
+    // erro em relação à posição ATUAL do alvo vista do olho atual (o jogador pode ter andado desde o spawn)
+    const ang = a ? anguloDe(a.obj.position, this.camera.position) : null;
     this.telemetria.evento({
       tipo: 'tiro', t: r1(t), yaw: r3(this.mira.yaw), pitch: r3(this.mira.pitch),
       acertou: hit?.id ?? null, classe_acertada: hit?.classe ?? null,
       alvo_proximo: a?.id ?? null,
-      erro_yaw: a ? r3(wrap180(this.mira.yaw - a.yaw)) : null,
-      erro_pitch: a ? r3(this.mira.pitch - a.pitch) : null,
+      erro_yaw: ang ? r3(wrap180(this.mira.yaw - ang.yaw)) : null,
+      erro_pitch: ang ? r3(this.mira.pitch - ang.pitch) : null,
     });
     if (!hit) return this.atualizarPlacar();
     if (hit.classe === 'inimigo') {

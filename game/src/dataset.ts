@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Alvos } from './alvos';
+import type { Arma } from './arma';
 import { DEG, direcao } from './angulos';
 import { JOGO, type Classe } from './config';
 import { criarRng, entre } from './rng';
@@ -20,7 +21,7 @@ const LIM = { x: JOGO.arena.largura / 2 - 1.5, z: JOGO.arena.profundidade / 2 - 
  */
 export function gerarQuadro(o: {
   seed: number; renderer: THREE.WebGLRenderer; cena: THREE.Scene;
-  camera: THREE.PerspectiveCamera; alvos: Alvos; fovH: number;
+  camera: THREE.PerspectiveCamera; alvos: Alvos; fovH: number; arma?: Arma;
 }): Quadro {
   const rng = criarRng(o.seed);
   const { renderer, camera, alvos } = o;
@@ -37,8 +38,9 @@ export function gerarQuadro(o: {
   const n = r < 0.1 ? 0 : r < 0.55 ? 1 : r < 0.85 ? 2 : 3;
   const meiaH = o.fovH / 2, meiaV = camera.fov / 2;
   const olho = camera.position;
-  const cenario = o.cena.children.filter((c) => c instanceof THREE.Mesh);  // ignora luzes, grade (linhas) e alvos
+  const cenario = [o.cena.getObjectByName('mapa')!];             // só o mapa bloqueia a visão (alvos e luzes ficam de fora)
   const ray = new THREE.Raycaster();
+  ray.camera = camera;                                            // sprites (halos das luminárias) exigem a câmera
   for (let i = 0; i < n; i++) {
     const classe: Classe = rng() < 0.62 ? 'inimigo' : 'refem';
     // Sorteia até achar uma posição dentro da arena e sem nada do cenário na frente
@@ -59,7 +61,13 @@ export function gerarQuadro(o: {
   }
   alvos.atualizar(entre(rng, 200, 5000));                           // escala cheia + rotores em ângulo qualquer
 
+  renderer.clear();
   renderer.render(o.cena, camera);
+  if (o.arma && rng() < 0.85) {                                    // o bot vê a arma na tela durante o jogo
+    o.arma.atualizar(entre(rng, 0, 0.3), yawCam + entre(rng, -2, 2), pitchCam + entre(rng, -2, 2), rng() < 0.3 ? 4 : 0);
+    if (rng() < 0.15) o.arma.disparar();
+    o.arma.desenhar(renderer);
+  }
   const canvas = renderer.domElement;
   const imagem = canvas.toDataURL('image/jpeg', 0.9);              // mesma tarefa do render: buffer ainda válido
 

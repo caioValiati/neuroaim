@@ -45,8 +45,22 @@ npm run build
 npm run preview -- --port 5173       & rem abra http://localhost:5173 em tela cheia
 
 :: 3) telão (segundo monitor)
-:: http://localhost:8000/telao/
+:: http://localhost:8000/telao/   (ou abra telao/index.html direto; outro backend: index.html?api=http://IP:8000)
 ```
+
+### Controles
+
+| Tecla | Ação |
+| --- | --- |
+| Mouse | Mirar e atirar |
+| W A S D | Andar dentro da área zebrada (só nos treinos) |
+| Shift | Andar devagar |
+| Espaço | Pular |
+| Esc | Soltar o mouse |
+
+Na ranqueada e no bot de visão o movimento fica desligado: todos jogam do mesmo ponto, o que deixa o ranking justo e os dados do anti-cheat comparáveis.
+
+O anti-cheat nunca acusa ninguém na tela: abaixo de 50% de "humano" o resultado aparece como "Inconclusivo" ou "Movimento atípico", e quem decide é a equipe.
 
 Sem o backend, o jogo roda em modo treino local. Sem o Ollama, o coach por regras responde no lugar do SLM.
 

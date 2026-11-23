@@ -36,7 +36,11 @@
     <section><h2>Agora no estande</h2><div id="ao-vivo" class="vazio">Aguardando partida…</div></section>
   </main>
   <script>
-    const wsUrl = location.origin.replace(/^http/, 'ws') + '/ws/telao';
+    // Funciona servido pelo backend (http://localhost:8000/telao/) ou aberto direto do arquivo.
+    // Outro endereço do backend: telao/index.html?api=http://192.168.0.10:8000
+    const api = new URLSearchParams(location.search).get('api')
+      || (location.protocol.startsWith('http') ? location.origin : 'http://localhost:8000');
+    const wsUrl = api.replace(/^http/, 'ws') + '/ws/telao';
     let anteriores = new Set();
     function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
     function ranking(top) {
@@ -52,7 +56,7 @@
     function conectar() {
       const ws = new WebSocket(wsUrl);
       ws.onopen = () => { document.getElementById('conexao').textContent = 'ao vivo'; };
-      ws.onclose = () => { document.getElementById('conexao').textContent = 'reconectando…'; setTimeout(conectar, 1500); };
+      ws.onclose = () => { document.getElementById('conexao').textContent = `sem conexão com ${api}: reconectando…`; setTimeout(conectar, 1500); };
       ws.onmessage = (ev) => {
         const m = JSON.parse(ev.data);
         const el = document.getElementById('ao-vivo');
