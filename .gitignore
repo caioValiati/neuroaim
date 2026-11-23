@@ -1,5 +1,4 @@
 # dados locais (sessões, ranking com contatos) — nunca versionar
-data/
 *.sqlite3
 
 # Python
