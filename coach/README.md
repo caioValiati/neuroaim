@@ -8,13 +8,30 @@ Coach SLM do NeuroAim: destilação de um LLM professor para o Qwen3-4B, com too
 | 2. Fine-tuning QLoRA + GGUF | Google Colab com GPU T4 gratuita | `coach/treinar_coach_colab.ipynb` |
 | 3. Servir no estande | Notebook do estande | `ollama create neuroaim-coach -f coach/Modelfile` |
 
-O professor é configurado por variáveis de ambiente (ou `.env` na raiz, que não vai para o Git):
+### Professores (redundância)
+
+`coach/professores.json` lista vários professores, em ordem de preferência. O script reveza entre eles respeitando o
+limite por minuto de cada um. Quando um falha (limite estourado, servidor fora, rede), ele fica em espera e o próximo
+assume. Chave ou modelo inválido desativa aquele professor só nesta execução. Sem chave configurada, o professor é pulado.
+
+Coloque as chaves num `.env` na raiz do repositório (ele não vai para o Git). Basta uma; quanto mais, mais rápido e mais robusto:
 
 ```
-NEUROAIM_TEACHER_URL=https://generativelanguage.googleapis.com/v1beta/openai
-NEUROAIM_TEACHER_MODEL=gemini-2.5-flash
-NEUROAIM_TEACHER_KEY=<chave do Google AI Studio>
+GEMINI_API_KEY=...        # Google AI Studio (gemini-2.5-flash e gemini-2.5-flash-lite, cotas separadas)
+GROQ_API_KEY=...          # console.groq.com (llama-3.3-70b-versatile)
+OPENROUTER_API_KEY=...    # opcional: preencha um modelo gratuito em professores.json
+OLLAMA_LOCAL=1            # opcional: usa um modelo local do Ollama como último recurso (qualidade menor)
 ```
+
+### Progresso salvo e retomada
+
+- Cada pergunta do Evol-Instruct é gravada na hora em `coach/dados/perguntas.json`.
+- Cada exemplo aprovado pelo professor é gravado na hora em `coach/dados/bruto_api.jsonl`. Falhas não são gravadas.
+- Se todos os professores ficarem indisponíveis por mais de 30 min (`--espera-max`), ou se você apertar Ctrl+C, o script
+  para, exporta o que já tem e avisa. **Rode o mesmo comando de novo** para continuar de onde parou. O cenário número N é
+  sempre o mesmo, então retomar não muda o dataset.
+- `python coach/gerar_dataset.py --so-exportar` refaz só a curadoria e a exportação, sem chamar nenhum professor.
+- O relatório (`coach/dados/relatorio_curadoria.json`) mostra quantos exemplos cada professor gerou e por que os rejeitados caíram.
 
 Para testar o pipeline sem API: `python coach/gerar_dataset.py --cenarios 40 --professor falso`.
 

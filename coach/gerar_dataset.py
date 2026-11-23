@@ -8,16 +8,19 @@ Pipeline (o mesmo da prática avaliativa da disciplina):
   5. Curadoria: JSON válido, drill dentro dos limites, sem números inventados, sem recusas, sem duplicatas
   6. Exporta coach/dados/train.jsonl e val.jsonl ({"messages": [...], "tools": [...]})
 
-O professor é qualquer API compatível com OpenAI (não precisa de GPU; rode em qualquer PC ou no Colab):
-  Gemini:  NEUROAIM_TEACHER_URL=https://generativelanguage.googleapis.com/v1beta/openai
-           NEUROAIM_TEACHER_MODEL=gemini-2.5-flash   NEUROAIM_TEACHER_KEY=<sua chave do AI Studio>
-  Groq:    NEUROAIM_TEACHER_URL=https://api.groq.com/openai/v1
-           NEUROAIM_TEACHER_MODEL=llama-3.3-70b-versatile   NEUROAIM_TEACHER_KEY=<sua chave do Groq>
-A chave fica no ambiente ou num .env (nunca no repositório).
+Professores: coach/professores.json lista várias APIs compatíveis com OpenAI (Gemini, Groq, OpenRouter,
+Ollama local...). O script reveza entre elas respeitando o limite de cada uma; se uma cair (429, 5xx, rede),
+entra em espera e a próxima assume. Chave/modelo inválidos desativam aquele professor na execução.
+As chaves ficam no ambiente ou no .env da raiz (nunca no repositório):
+  GEMINI_API_KEY=...   GROQ_API_KEY=...   OPENROUTER_API_KEY=...   OLLAMA_LOCAL=1 (para usar o Ollama local)
+
+Tudo é salvo a cada passo (coach/dados/perguntas.json e bruto_api.jsonl). Se parar por falta de professor,
+Ctrl+C ou queda de energia, rode o MESMO comando de novo: ele continua de onde parou.
 
 Uso:
   python coach/gerar_dataset.py --cenarios 900
-  python coach/gerar_dataset.py --cenarios 50 --professor falso    # testa o pipeline sem API (coach por regras)
+  python coach/gerar_dataset.py --so-exportar                       # só curadoria + exportação do que já existe
+  python coach/gerar_dataset.py --cenarios 50 --professor falso     # testa o pipeline sem API (coach por regras)
 """
 from __future__ import annotations
 
@@ -65,30 +68,98 @@ Escreva o que o coach ideal faria. Regras:
 Responda APENAS com JSON: {{"ferramentas": [...], "pensamento": "...", "resposta": "...", "drill": {{...}}}}"""
 
 
-# ---------------------------------------------------------------- professor
-class Professor:
-    def __init__(self, tipo: str):
-        self.tipo = tipo
-        self.url = os.getenv("NEUROAIM_TEACHER_URL", "https://generativelanguage.googleapis.com/v1beta/openai").rstrip("/")
-        self.modelo = os.getenv("NEUROAIM_TEACHER_MODEL", "gemini-2.5-flash")
-        self.chave = os.getenv("NEUROAIM_TEACHER_KEY") or os.getenv("GEMINI_API_KEY") or os.getenv("GROQ_API_KEY")
-        if tipo == "api" and not self.chave:
-            sys.exit("Defina NEUROAIM_TEACHER_KEY (ou GEMINI_API_KEY / GROQ_API_KEY) no ambiente ou no .env.")
+# ---------------------------------------------------------------- professores (com redundância)
+class ProfessorIndisponivel(RuntimeError):
+    pass
 
-    def perguntar(self, prompt: str, json_saida: bool = False, temperatura: float = 0.8) -> str:
+
+class _Fonte:
+    def __init__(self, cfg: dict):
+        self.nome, self.url, self.modelo = cfg["nome"], cfg["url"].rstrip("/"), cfg["modelo"]
+        self.chave = os.getenv(cfg["chave_env"], "")
+        self.intervalo = 60.0 / max(1, cfg.get("rpm", 10))
+        self.json = cfg.get("json", True)
+        self.livre_em = 0.0          # só usa de novo depois deste instante (limite de taxa / espera)
+        self.falhas = 0
+        self.ativo = bool(self.chave)
+        self.usos = 0
+
+
+class Professor:
+    """Pool de professores: reveza entre as fontes disponíveis e troca quando uma falha."""
+
+    def __init__(self, tipo: str, arquivo: Path | None = None, espera_max_s: float = 1800):
+        self.tipo = tipo
+        self.espera_max_s = espera_max_s
+        self.fontes: list[_Fonte] = []
+        if tipo == "falso":
+            return
+        cfg = json.loads((arquivo or RAIZ / "coach" / "professores.json").read_text(encoding="utf-8"))
+        self.fontes = [_Fonte(c) for c in cfg["professores"]]
+        ativos = [f.nome for f in self.fontes if f.ativo]
+        if not ativos:
+            sys.exit("Nenhum professor com chave configurada. Defina GEMINI_API_KEY, GROQ_API_KEY etc. no ambiente ou no .env.")
+        print(f"[professores] disponíveis: {', '.join(ativos)}", flush=True)
+
+    @property
+    def modelo(self) -> str:
+        return ", ".join(f"{f.nome}={f.usos}" for f in self.fontes if f.usos)
+
+    def perguntar(self, prompt: str, json_saida: bool = False, temperatura: float = 0.8) -> tuple[str, str]:
+        """Devolve (texto, nome_do_professor). Espera e troca de fonte até `espera_max_s` sem nenhuma resposta."""
         import httpx
-        corpo = {"model": self.modelo, "messages": [{"role": "user", "content": prompt}], "temperature": temperatura}
-        if json_saida:
-            corpo["response_format"] = {"type": "json_object"}
-        for tentativa in range(6):
-            r = httpx.post(f"{self.url}/chat/completions", json=corpo, timeout=60,
-                           headers={"Authorization": f"Bearer {self.chave}"})
-            if r.status_code == 429 or r.status_code >= 500:     # limite do plano gratuito: espera e tenta de novo
-                time.sleep(min(60, 5 * 2 ** tentativa))
+        inicio = time.monotonic()
+        while True:
+            ativos = [f for f in self.fontes if f.ativo]
+            if not ativos:
+                raise ProfessorIndisponivel("todos os professores foram desativados (chave ou modelo inválido)")
+            agora = time.monotonic()
+            prontos = sorted((f for f in ativos if f.livre_em <= agora), key=lambda f: (f.falhas, f.usos))
+            if not prontos:
+                espera = min(f.livre_em for f in ativos) - agora
+                if agora - inicio + espera > self.espera_max_s:
+                    raise ProfessorIndisponivel(f"nenhum professor respondeu em {self.espera_max_s / 60:.0f} min")
+                if espera >= 2:
+                    print(f"[professores] todos em espera; aguardando {espera:.0f} s", flush=True)
+                time.sleep(max(1.0, espera))
                 continue
-            r.raise_for_status()
-            return r.json()["choices"][0]["message"]["content"]
-        raise RuntimeError("professor indisponível após várias tentativas")
+            f = prontos[0]
+            f.livre_em = time.monotonic() + f.intervalo           # respeita o rpm configurado
+            corpo = {"model": f.modelo, "messages": [{"role": "user", "content": prompt}], "temperature": temperatura}
+            if json_saida and f.json:
+                corpo["response_format"] = {"type": "json_object"}
+            try:
+                r = httpx.post(f"{f.url}/chat/completions", json=corpo, timeout=90,
+                               headers={"Authorization": f"Bearer {f.chave}"})
+            except httpx.HTTPError as e:
+                self._esperar(f, 30, f"rede: {type(e).__name__}")
+                continue
+            if r.status_code in (401, 403, 404):
+                f.ativo = False
+                print(f"[professores] {f.nome} desativado ({r.status_code}): confira a chave e o nome do modelo", flush=True)
+                continue
+            if r.status_code == 429 or r.status_code >= 500:
+                retry = r.headers.get("retry-after")
+                base = float(retry) if retry and retry.replace(".", "", 1).isdigit() else min(300, 15 * 2 ** f.falhas)
+                self._esperar(f, base, f"HTTP {r.status_code}")
+                continue
+            if r.status_code >= 400:
+                self._esperar(f, 60, f"HTTP {r.status_code}: {r.text[:120]}")
+                continue
+            try:
+                texto = r.json()["choices"][0]["message"]["content"] or ""
+            except (ValueError, KeyError, IndexError):
+                self._esperar(f, 30, "resposta em formato inesperado")
+                continue
+            f.falhas = 0
+            f.usos += 1
+            return texto, f.nome
+
+    @staticmethod
+    def _esperar(f: _Fonte, segundos: float, motivo: str) -> None:
+        f.falhas += 1
+        f.livre_em = time.monotonic() + segundos
+        print(f"[professores] {f.nome} em espera por {segundos:.0f} s ({motivo})", flush=True)
 
 
 def carregar_env() -> None:
@@ -101,17 +172,20 @@ def carregar_env() -> None:
 
 
 # ---------------------------------------------------------------- etapas
-def evoluir(professor: Professor, sementes: list[str], alvo: int, rng: random.Random) -> list[str]:
-    perguntas = list(sementes)
+def evoluir(professor: Professor, sementes: list[str], alvo: int, rng: random.Random, banco: Path) -> list[str]:
+    """Evol-Instruct com checkpoint: cada pergunta nova é gravada na hora; retoma do arquivo existente."""
+    perguntas = json.loads(banco.read_text(encoding="utf-8")) if banco.exists() else list(sementes)
     if professor.tipo == "falso":
         return perguntas
     while len(perguntas) < alvo:
         base = rng.choice(perguntas)
         modelo = EVOL_PROFUNDIDADE if rng.random() < 0.5 else EVOL_AMPLITUDE
-        nova = professor.perguntar(modelo.format(p=base)).strip().strip('"')
+        texto, quem = professor.perguntar(modelo.format(p=base))
+        nova = texto.strip().strip('"').strip()
         if 8 <= len(nova) <= 200 and nova not in perguntas:
             perguntas.append(nova)
-            print(f"[evol] {len(perguntas)}/{alvo}: {nova}", flush=True)
+            banco.write_text(json.dumps(perguntas, ensure_ascii=False, indent=1), encoding="utf-8")
+            print(f"[evol {quem}] {len(perguntas)}/{alvo}: {nova}", flush=True)
     return perguntas
 
 
@@ -123,17 +197,23 @@ def cenario(rng: random.Random) -> tuple[dict, dict]:
     return stats, analisar(eventos, stats)
 
 
-def responder(professor: Professor, stats: dict, analises: dict, pergunta: str | None) -> dict:
+def responder(professor: Professor, stats: dict, analises: dict, pergunta: str | None) -> tuple[dict, str]:
     if professor.tipo == "falso":
         r = treinar_por_regras(stats, analises)
         return {"ferramentas": ["get_rank", "anticheat_verdict"], "pensamento": "Resposta do coach por regras (teste do pipeline).",
-                "resposta": r["texto"], "drill": r["drill"]}
+                "resposta": r["texto"], "drill": r["drill"]}, "falso"
     contexto = json.dumps(resultados_ferramentas(stats, analises), ensure_ascii=False)
     p = PROMPT_COACH.format(ferramentas=", ".join(NOMES_FERRAMENTAS), contexto=contexto,
                             pergunta=f"Pergunta do jogador: {pergunta}" if pergunta else "O jogador não fez pergunta.")
-    txt = professor.perguntar(p, json_saida=True, temperatura=0.7)
-    m = re.search(r"\{.*\}", txt, flags=re.S)
-    return json.loads(m.group(0) if m else txt)
+    ultimo_erro = None
+    for _ in range(3):                      # JSON quebrado: pede de novo (a próxima vez pode cair em outro professor)
+        txt, quem = professor.perguntar(p, json_saida=True, temperatura=0.7)
+        m = re.search(r"\{.*\}", txt, flags=re.S)
+        try:
+            return json.loads(m.group(0) if m else txt), quem
+        except json.JSONDecodeError as e:
+            ultimo_erro = e
+    raise ValueError(f"JSON inválido após 3 tentativas: {ultimo_erro}")
 
 
 # ---------------------------------------------------------------- curadoria
@@ -203,42 +283,48 @@ def exemplo_chatml(stats: dict, analises: dict, pergunta: str | None, saida: dic
     return {"messages": msgs, "tools": FERRAMENTAS}
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--cenarios", type=int, default=900)
-    ap.add_argument("--perguntas", type=int, default=100, help="tamanho do banco de perguntas após o Evol-Instruct")
-    ap.add_argument("--professor", choices=["api", "falso"], default="api")
-    ap.add_argument("--seed", type=int, default=7)
-    a = ap.parse_args()
-    carregar_env()
-    rng = random.Random(a.seed)
-    DADOS.mkdir(parents=True, exist_ok=True)
-    prof = Professor(a.professor)
-
-    sementes = json.loads((RAIZ / "coach" / "sementes.json").read_text(encoding="utf-8"))
-    banco = DADOS / "perguntas.json"
-    perguntas = json.loads(banco.read_text(encoding="utf-8")) if banco.exists() and a.professor == "api" else evoluir(prof, sementes, a.perguntas, rng)
-    banco.write_text(json.dumps(perguntas, ensure_ascii=False, indent=1), encoding="utf-8")
-
-    bruto = DADOS / f"bruto_{a.professor}.jsonl"           # retomável: guarda tudo o que o professor respondeu
-    feitos = sum(1 for _ in bruto.open(encoding="utf-8")) if bruto.exists() else 0
+def gerar(prof: Professor, perguntas: list[str], a, bruto: Path) -> None:
+    """Gera os exemplos brutos. Só grava sucessos; o que falhou é refeito na próxima execução."""
+    feitos: set[int] = set()
+    if bruto.exists():
+        for linha in bruto.read_text(encoding="utf-8").splitlines():
+            try:
+                reg = json.loads(linha)
+            except json.JSONDecodeError:
+                continue                      # linha cortada por uma interrupção: ignora
+            if "i" in reg and "erro" not in reg.get("saida", {}):
+                feitos.add(reg["i"])
+    faltam = [i for i in range(a.cenarios) if i not in feitos]
+    print(f"[professor] {len(feitos)} prontos, {len(faltam)} a gerar", flush=True)
     with bruto.open("a", encoding="utf-8") as f:
-        for i in range(feitos, a.cenarios):
-            r = random.Random(a.seed * 100003 + i)
+        for n, i in enumerate(faltam, start=1):
+            r = random.Random(a.seed * 100003 + i)        # o cenário i é sempre o mesmo: retomar não muda o dataset
             stats, analises = cenario(r)
             pergunta = r.choice(perguntas) if r.random() < 0.4 else None
             try:
-                saida = responder(prof, stats, analises, pergunta)
-            except Exception as e:  # noqa: BLE001
-                saida = {"erro": str(e)}
-            f.write(json.dumps({"stats": stats, "analises": analises, "pergunta": pergunta, "saida": saida}, ensure_ascii=False) + "\n")
+                saida, quem = responder(prof, stats, analises, pergunta)
+            except ValueError as e:
+                print(f"[professor] cenário {i} pulado ({e}); será refeito na próxima execução", flush=True)
+                continue
+            f.write(json.dumps({"i": i, "professor": quem, "stats": stats, "analises": analises,
+                                "pergunta": pergunta, "saida": saida}, ensure_ascii=False) + "\n")
             f.flush()
-            if (i + 1) % 25 == 0:
-                print(f"[professor] {i + 1}/{a.cenarios}", flush=True)
+            if n % 25 == 0 or n == len(faltam):
+                print(f"[professor] {len(feitos) + n}/{a.cenarios}", flush=True)
 
-    aprovados, motivos, vistos = [], {}, []
-    for linha in bruto.read_text(encoding="utf-8").splitlines():
-        reg = json.loads(linha)
+
+def exportar(bruto: Path, perguntas: list[str], rng: random.Random, professor_tipo: str) -> dict:
+    registros: dict[int, dict] = {}
+    if bruto.exists():
+        for linha in bruto.read_text(encoding="utf-8").splitlines():
+            try:
+                reg = json.loads(linha)
+            except json.JSONDecodeError:
+                continue
+            if "erro" not in reg.get("saida", {}):
+                registros[reg.get("i", len(registros))] = reg     # se um cenário aparecer 2x, vale o último
+    aprovados, motivos, vistos, por_professor = [], {}, [], {}
+    for _, reg in sorted(registros.items()):
         motivo = curar(reg["saida"], reg["stats"], reg["analises"])
         if motivo is None:
             sh = shingles(reg["saida"]["resposta"])
@@ -249,6 +335,8 @@ def main() -> None:
         if motivo:
             motivos[motivo] = motivos.get(motivo, 0) + 1
             continue
+        quem = reg.get("professor", "?")
+        por_professor[quem] = por_professor.get(quem, 0) + 1
         aprovados.append(exemplo_chatml(reg["stats"], reg["analises"], reg["pergunta"], reg["saida"]))
 
     rng.shuffle(aprovados)
@@ -257,10 +345,42 @@ def main() -> None:
         with (DADOS / f"{nome}.jsonl").open("w", encoding="utf-8") as f:
             for ex in parte:
                 f.write(json.dumps(ex, ensure_ascii=False) + "\n")
-    relatorio = {"professor": a.professor, "modelo_professor": prof.modelo if a.professor == "api" else None,
-                 "perguntas": len(perguntas), "brutos": a.cenarios, "aprovados": len(aprovados), "rejeitados": motivos}
+    relatorio = {"professor": professor_tipo, "perguntas": len(perguntas), "brutos": len(registros),
+                 "aprovados": len(aprovados), "aprovados_por_professor": por_professor, "rejeitados": motivos}
     (DADOS / "relatorio_curadoria.json").write_text(json.dumps(relatorio, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(json.dumps(relatorio, ensure_ascii=False))
+    return relatorio
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--cenarios", type=int, default=900)
+    ap.add_argument("--perguntas", type=int, default=100, help="tamanho do banco de perguntas após o Evol-Instruct")
+    ap.add_argument("--professor", choices=["api", "falso"], default="api")
+    ap.add_argument("--professores", type=Path, help="arquivo de professores (padrão: coach/professores.json)")
+    ap.add_argument("--espera-max", type=float, default=30, help="minutos esperando sem nenhum professor antes de parar")
+    ap.add_argument("--so-exportar", action="store_true", help="não chama professores; só cura e exporta o que já existe")
+    ap.add_argument("--seed", type=int, default=7)
+    a = ap.parse_args()
+    carregar_env()
+    rng = random.Random(a.seed)
+    DADOS.mkdir(parents=True, exist_ok=True)
+    banco = DADOS / ("perguntas.json" if a.professor == "api" else "perguntas_falso.json")
+    bruto = DADOS / f"bruto_{a.professor}.jsonl"
+
+    if not a.so_exportar:
+        prof = Professor(a.professor, a.professores, a.espera_max * 60)
+        sementes = json.loads((RAIZ / "coach" / "sementes.json").read_text(encoding="utf-8"))
+        try:
+            perguntas = evoluir(prof, sementes, a.perguntas, rng, banco)
+            gerar(prof, perguntas, a, bruto)
+        except ProfessorIndisponivel as e:
+            print(f"\n[parado] {e}. O progresso está salvo em {DADOS}. Rode o mesmo comando de novo para continuar.", flush=True)
+        except KeyboardInterrupt:
+            print(f"\n[parado pelo usuário] Progresso salvo em {DADOS}. Rode o mesmo comando de novo para continuar.", flush=True)
+        if prof.modelo:
+            print(f"[professores] respostas por professor nesta execução: {prof.modelo}", flush=True)
+    perguntas = json.loads(banco.read_text(encoding="utf-8")) if banco.exists() else []
+    print(json.dumps(exportar(bruto, perguntas, rng, a.professor), ensure_ascii=False))
 
 
 if __name__ == "__main__":
