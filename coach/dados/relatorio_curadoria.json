@@ -1,0 +1,10 @@
+{
+ "professor": "api",
+ "perguntas": 100,
+ "brutos": 6,
+ "aprovados": 6,
+ "aprovados_por_professor": {
+  "groq-llama70b": 6
+ },
+ "rejeitados": {}
+}
