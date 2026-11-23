@@ -115,7 +115,7 @@ def criar_sessao(s: NovaSessao):
     else:
         modo, seed, duracao = s.modo, random.randint(1, 2**31 - 1), s.duracao_s or config.DURACAO_TREINO[s.modo]
     try:
-        sessao = db.criar_sessao(s.player_id, modo, s.ranqueado, seed, duracao)
+        sessao = db.criar_sessao(s.player_id, modo, s.ranqueado, seed, duracao, bot=s.bot)
     except db.RanqueadoJaUsado:
         raise HTTPException(409, "Este jogador já usou a tentativa ranqueada.")
     return {"session_id": sessao["id"], "modo": modo, "seed": seed, "duracao_s": duracao, "ranqueado": s.ranqueado}
@@ -165,6 +165,8 @@ async def ws_jogo(ws: WebSocket, sid: str):
     await ws.accept()
     caminho = config.SESSIONS_DIR / f"{sid}.jsonl"
     eventos: list[dict] = []
+    if sessao.get("bot") and not caminho.exists():   # rótulo para o retreino do anti-cheat
+        caminho.write_text(json.dumps({"tipo": "meta", "bot": True}) + "\n", encoding="utf-8")
     acertos = tiros = 0
     ultimo_envio = 0.0
     try:

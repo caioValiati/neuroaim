@@ -84,7 +84,8 @@ export class BotVisao {
     const dirDireita = Math.atan(((tx - cx) / (w / 2)) * tanH) / DEG;   // graus para a direita
     const dirCima = Math.atan(((cy - ty) / (h / 2)) * tanV) / DEG;       // graus para cima
     const k = JOGO.grausPorContagem * this.mira.sens;
-    const dentro = Math.abs(tx - cx) < (alvo.x2 - alvo.x1) * 0.35 && Math.abs(ty - cy) < (alvo.y2 - alvo.y1) * 0.35;
+    // a caixa do drone inclui rotores e antena; a área de acerto é o corpo (~25% da largura, ~35% da altura)
+    const dentro = Math.abs(tx - cx) < (alvo.x2 - alvo.x1) * 0.18 && Math.abs(ty - cy) < (alvo.y2 - alvo.y1) * 0.25;
     if (dentro) {
       this.partida.atirar();
       this.mirandoDesde = 0;
@@ -92,8 +93,8 @@ export class BotVisao {
     }
     if (!this.mirandoDesde) this.mirandoDesde = performance.now();
     // rage: vai direto; humanizado: percorre uma fração do caminho a cada quadro, com leve ruído
-    const frac = this.perfil === 'rage' ? 1 : 0.55;
-    const ruido = this.perfil === 'rage' ? 0 : 0.15;
+    const frac = this.perfil === 'rage' ? 1 : 0.7;
+    const ruido = this.perfil === 'rage' ? 0 : 0.08;
     this.mira.girar((dirDireita * frac + (Math.random() - 0.5) * ruido) / k, -(dirCima * frac + (Math.random() - 0.5) * ruido) / k);
   }
 

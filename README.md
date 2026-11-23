@@ -1,62 +1,94 @@
 # NeuroAim
 
-Aim trainer 3D no navegador com quatro IAs analisando cada partida: coach (SLM), anti-cheat (LSTM), estimador de rank (MLP) e um bot que só enxerga a tela (YOLO). Projeto do workshop de IA de Redes Neurais e Tópicos em Engenharia de Software II (UniRV), apresentação em 30/11/2026.
+Aim trainer 3D no navegador com IAs analisando cada partida: coach (SLM agente), anti-cheat (LSTM), estimador de rank (MLP), diagnóstico de mira (CNN) e um bot que só enxerga a tela (YOLO). Projeto do workshop de IA de Redes Neurais e Tópicos em Engenharia de Software II (UniRV), apresentação em 30/11/2026.
+
+## As IAs
+
+| IA | Entrada | Modelo | Onde roda | Treino |
+| --- | --- | --- | --- | --- |
+| Anti-cheat | Janela de 0,75 s em volta de cada tiro (60 × 5) | LSTM 2 camadas | Backend (ONNX Runtime) | `ml/treinar_comportamento.py` |
+| Rank | 12 métricas da partida | MLP 12 → 64 → 32 → 5 | Backend (ONNX Runtime) | `ml/treinar_comportamento.py` |
+| Diagnóstico de mira | Mapa de calor do fim do 1º movimento (64 × 64) | YOLO11n-cls (transfer learning da ImageNet) | Backend (ONNX Runtime) | `ml/mira/treinar.py` |
+| Bot de visão | Quadro do jogo (416 × 416) | YOLO11n (transfer learning do COCO) | Navegador (ONNX Runtime Web) | `ml/yolo/treinar.py` |
+| Coach | Estatísticas + resultados das outras IAs | Qwen3-4B destilado (QLoRA), tool calling | Ollama | `coach/` |
+
+Métricas e curvas de treino: `ml/modelos/relatorios/`. Os modelos de comportamento foram treinados com jogadores **simulados** (`ml/simulador.py`); retreine com as partidas reais coletadas (`python ml/gerar_dados.py <saida> --reais data/`).
 
 ## Estrutura
 
 | Pasta | O que tem |
 | --- | --- |
-| `docs/` | `CONTRATO.md`: mensagens e rotas entre jogo, backend e telão. Leia antes de mudar qualquer integração |
-| `game/` | Jogo 3D (TypeScript + Three.js + Vite) |
-| `server/` | Backend (Python + FastAPI): sessões, telemetria, pontuação, ranking, validação e análises |
-| `telao/` | Página do telão (ranking ao vivo), servida pelo backend em `/telao` |
-| `ml/` | Treino dos modelos (LSTM, MLP, CNN, YOLO, roteador) — em construção |
-| `coach/` | Dataset sintético, fine-tuning QLoRA e Modelfile do Ollama — em construção |
+| `docs/CONTRATO.md` | Mensagens e rotas entre jogo, backend e telão. Leia antes de mudar qualquer integração |
+| `game/` | Jogo 3D (TypeScript + Three.js + Vite), bot de visão e modo de geração de dataset |
+| `server/` | Backend (FastAPI): sessões, telemetria, pontuação, ranking, análises e coach |
+| `telao/` | Ranking ao vivo, servido pelo backend em `/telao` |
+| `ml/` | Simulador, geração de dados, treino e modelos ONNX |
+| `coach/` | Dataset sintético (Evol-Instruct), notebook do Colab (QLoRA) e Modelfile do Ollama |
 
-## Como rodar (desenvolvimento)
+## Rodar no Windows (estande)
 
-Requisitos: Python 3.11+ e Node 20+.
+Requisitos: Python 3.11+, Node 20+ e, para o coach SLM, o [Ollama](https://ollama.com).
 
-```bash
-# 1) backend
+```bat
+:: 1) backend
 cd server
 python -m venv .venv
-.venv\Scripts\activate          # Windows  (Linux/WSL: source .venv/bin/activate)
+.venv\Scripts\activate
 pip install -r requirements.txt
-set NEUROAIM_STAFF_PIN=1234      # Windows  (Linux/WSL: export NEUROAIM_STAFF_PIN=1234)
-uvicorn app.main:app --reload --port 8000
+set NEUROAIM_STAFF_PIN=1234
+uvicorn app.main:app --port 8000
 
-# 2) jogo (outro terminal)
+:: 2) jogo (outro terminal)
 cd game
 npm install
-npm run dev                      # http://localhost:5173
+npm run build
+npm run preview -- --port 5173       & rem abra http://localhost:5173 em tela cheia
 
-# 3) telão (outra tela/janela)
-# http://localhost:8000/telao/
+:: 3) telão (segundo monitor)
+:: http://localhost:8000/telao/
 ```
 
-Sem o backend o jogo roda em modo treino local (sem ranking e sem análises).
+Sem o backend, o jogo roda em modo treino local. Sem o Ollama, o coach por regras responde no lugar do SLM.
+
+### Coach SLM no Ollama
+
+1. Gere o dataset com o LLM professor (qualquer PC com internet; sem GPU): veja `coach/README.md`.
+2. Rode `coach/treinar_coach_colab.ipynb` no Google Colab (GPU T4 gratuita) e baixe o `.gguf`.
+3. `ollama create neuroaim-coach -f coach/Modelfile` (instruções no próprio arquivo).
 
 ### Parâmetros de URL do jogo
 
 | Parâmetro | Efeito |
 | --- | --- |
 | `?qualidade=baixa` | Sem antialias e meia resolução (máquinas fracas) |
-| `?teste=1` | Não trava o mouse; usado por testes automatizados e pelo bot via `window.neuroaim` |
+| `?teste=1` | Não trava o mouse; usado por testes automatizados |
+| `?dataset=1` | Modo de geração do dataset do YOLO (usado por `ml/yolo/gerar_dataset.mjs`) |
 
 ## Ranking com premiação
 
 - Cenário ranqueado fixo para todos (`server/app/config.py` → `RANKED`): modo refém, mesma seed, 30 s.
 - **Uma tentativa por pessoa**, controlada pelo contato (telefone ou e-mail normalizado).
 - Pontuação recalculada no backend: `100 × acertos − 300 × reféns + 2000 × precisão`; desempate pela menor reação média.
-- Toda partida ranqueada entra como `pendente`. A equipe valida ou desclassifica (o anti-cheat ajuda, mas quem decide é a equipe):
+- Toda partida ranqueada entra como `pendente`. O anti-cheat ajuda, mas **quem decide é a equipe**:
 
-```bash
-curl -X POST http://localhost:8000/api/sessions/<session_id>/validacao \
-  -H "X-Staff-Pin: 1234" -H "Content-Type: application/json" -d "{\"status\": \"validada\"}"
+```bat
+curl -X POST http://localhost:8000/api/sessions/<session_id>/validacao -H "X-Staff-Pin: 1234" -H "Content-Type: application/json" -d "{\"status\": \"validada\"}"
 ```
 
 - Contatos para a premiação: `GET /api/export/ranking.csv` com o header `X-Staff-Pin`. Apague `data/` depois do evento (LGPD).
+
+## Retreinar os modelos
+
+```bash
+# dados simulados (+ reais, se houver) para anti-cheat, rank e mapas de calor
+python ml/gerar_dados.py dados_sim --reais data/
+python ml/treinar_comportamento.py dados_sim
+python ml/mira/treinar.py dados_sim/mapas 15 cpu        # ou device 0 na GPU
+
+# dataset e treino do YOLO (com o jogo rodando em http://localhost:5173)
+node ml/yolo/gerar_dataset.mjs dados_yolo 1200
+python ml/yolo/treinar.py dados_yolo 20 416 cpu          # GPU: 60 640 0
+```
 
 ## Testes
 
@@ -64,6 +96,6 @@ curl -X POST http://localhost:8000/api/sessions/<session_id>/validacao \
 cd server && python -m pytest -q
 ```
 
-## Controle virtual (bot e testes)
+## Controle virtual
 
-O jogo expõe `window.neuroaim` com `girar(dx, dy)`, `atirar()`, `estado()` e `iniciarTreino(modo, seed, duracaoS)`. O bot de visão usa só `girar` e `atirar`; `estado()` existe apenas para testes.
+O jogo expõe `window.neuroaim` com `girar(dx, dy)`, `atirar()`, `estado()` e `iniciarTreino(modo, seed, duracaoS)`. O bot de visão usa só a imagem do jogo, `girar` e `atirar`; `estado()` existe apenas para testes.

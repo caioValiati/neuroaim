@@ -37,15 +37,15 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
     rng = random.Random(42)
 
-    jan_x, jan_y, jan_g = [], [], []      # anti-cheat: janelas, rótulo (1 = humano), grupo (partida)
+    jan_x, jan_y, jan_g, jan_t = [], [], [], []   # anti-cheat: janelas, rótulo (1 = humano), grupo (partida), tipo
     rank_x, rank_y = [], []
     n_mapas = {p: 0 for p in PADROES}
     sessao = 0
 
-    def registrar(eventos, humano: bool, perfil=None):
+    def registrar(eventos, humano: bool, perfil=None, tipo: str = "humano"):
         nonlocal sessao
         for j in janelas_anticheat(eventos):
-            jan_x.append(j); jan_y.append(1 if humano else 0); jan_g.append(sessao)
+            jan_x.append(j); jan_y.append(1 if humano else 0); jan_g.append(sessao); jan_t.append(tipo)
         if perfil is not None:
             stats = calcular_stats(eventos, 30)
             rank_x.append(vetor_rank(stats)); rank_y.append(RANKS.index(perfil.rank))
@@ -61,22 +61,25 @@ def main() -> None:
     total = a.humanos + a.rage + a.humanizados
     for i in range(a.humanos):
         p = perfil_humano(rng)
-        registrar(simular_partida(p, seed=rng.randrange(1, 2**31)), True, p)
+        registrar(simular_partida(p, seed=rng.randrange(1, 2**31)), True, p, "humano")
         if (i + 1) % 100 == 0:
             print(f"{sessao}/{total} partidas", flush=True)
     for tipo, n in (("rage", a.rage), ("humanizado", a.humanizados)):
         for _ in range(n):
-            registrar(simular_partida(perfil_bot(rng, tipo), seed=rng.randrange(1, 2**31)), False)
+            registrar(simular_partida(perfil_bot(rng, tipo), seed=rng.randrange(1, 2**31)), False, None, tipo)
         print(f"{sessao}/{total} partidas", flush=True)
 
-    if a.reais:   # partidas reais: humanos (rótulo de rank só se o jogador declarou)
+    reais = {"humano": 0, "bot": 0}
+    if a.reais:   # partidas reais do backend: humanas, ou do bot de visão (marcadas com {"tipo": "meta", "bot": true})
         for arq in sorted(Path(a.reais, "sessions").glob("*.jsonl")):
             eventos = [json.loads(l) for l in arq.read_text(encoding="utf-8").splitlines() if l.strip()]
-            registrar(eventos, True)
+            eh_bot = any(e.get("tipo") == "meta" and e.get("bot") for e in eventos)
+            registrar(eventos, not eh_bot, None, "bot_visao" if eh_bot else "humano_real")   # bot de visão = "cheat"
+            reais["bot" if eh_bot else "humano"] += 1
 
-    np.savez_compressed(out / "anticheat.npz", x=np.array(jan_x, dtype=np.float32), y=np.array(jan_y, dtype=np.int64), g=np.array(jan_g))
+    np.savez_compressed(out / "anticheat.npz", x=np.array(jan_x, dtype=np.float32), y=np.array(jan_y, dtype=np.int64), g=np.array(jan_g), t=np.array(jan_t))
     np.savez_compressed(out / "rank.npz", x=np.array(rank_x, dtype=np.float32), y=np.array(rank_y, dtype=np.int64))
-    resumo = {"partidas": sessao, "janelas": len(jan_y), "janelas_humano": int(sum(jan_y)),
+    resumo = {"partidas": sessao, "reais": reais, "janelas": len(jan_y), "janelas_humano": int(sum(jan_y)),
               "rank_por_classe": {r: rank_y.count(i) for i, r in enumerate(RANKS)}, "mapas": n_mapas}
     (out / "resumo.json").write_text(json.dumps(resumo, indent=1, ensure_ascii=False))
     print(json.dumps(resumo, ensure_ascii=False))

@@ -63,14 +63,12 @@ def auc(y, s):
 
 def treinar_anticheat(dados: Path) -> dict:
     d = np.load(dados / "anticheat.npz")
-    x, y, g = d["x"], d["y"].astype(np.float32), d["g"]
-    resumo = json.loads((dados / "resumo.json").read_text())
-    n_hum = sum(1 for _ in range(resumo["partidas"])) - 0  # grupos: humanos, depois rage, depois humanizados
+    x, y, g, tipos = d["x"], d["y"].astype(np.float32), d["g"], d["t"]
     grupos = np.unique(g)
     rng = np.random.default_rng(0)
     val_g = set(rng.choice(grupos, size=len(grupos) // 5, replace=False).tolist())   # split POR PARTIDA
     vm = np.array([gi in val_g for gi in g])
-    xt, yt, xv, yv, gv = x[~vm], y[~vm], x[vm], y[vm], g[vm]
+    xt, yt, xv, yv, gv, tv = x[~vm], y[~vm], x[vm], y[vm], g[vm], tipos[vm]
     media, dp = xt.reshape(-1, 5).mean(0), xt.reshape(-1, 5).std(0) + 1e-6
     modelo = AntiCheat(media, dp)
     opt = torch.optim.Adam(modelo.parameters(), lr=1e-3)
@@ -97,17 +95,17 @@ def treinar_anticheat(dados: Path) -> dict:
         print(f"anticheat época {ep + 1}: perda {hist['perda_treino'][-1]:.4f} / val {lv:.4f} · F1 {hist['f1_val'][-1]:.3f}", flush=True)
 
     pv = pv.numpy()
-    # Nível de partida: média de P(humano) dos tiros
-    n_h, n_r = 1200, 200
-    tipo = np.where(gv < n_h, "humano", np.where(gv < n_h + n_r, "rage", "humanizado"))
+    # Nível de partida: média de P(humano) dos tiros, separado por tipo de jogador
     por_partida = {}
     for gi in np.unique(gv):
         m = gv == gi
-        por_partida[int(gi)] = (tipo[m][0], float(pv[m].mean()))
+        por_partida[int(gi)] = (str(tv[m][0]), float(pv[m].mean()))
+    humanos = ("humano", "humano_real")
     met = {
         "janelas_val": int(len(yv)), "f1_janela": round(f1(yv, (pv > 0.5).astype(int)), 4), "auc_janela": round(auc(yv, pv), 4),
-        "acerto_partida": {t: round(float(np.mean([(p > 0.5) == (t == "humano") for tt, p in por_partida.values() if tt == t])), 4)
-                           for t in ("humano", "rage", "humanizado")},
+        "acerto_partida": {t: {"acerto": round(float(np.mean([(p > 0.5) == (t in humanos) for tt, p in por_partida.values() if tt == t])), 4),
+                               "partidas_val": sum(1 for tt, _ in por_partida.values() if tt == t)}
+                           for t in sorted(set(tt for tt, _ in por_partida.values()))},
     }
     torch.onnx.export(modelo, torch.zeros(1, 60, 5), SAIDA / "anticheat.onnx", input_names=["janelas"], output_names=["p_humano"],
                       dynamic_axes={"janelas": {0: "n"}, "p_humano": {0: "n"}}, opset_version=17, dynamo=False)

@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS sessions (
     stats_json TEXT,
     analises_json TEXT,
     validacao TEXT NOT NULL DEFAULT 'pendente',
-    motivo TEXT
+    motivo TEXT,
+    bot INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS ix_sessions_rank ON sessions(ranqueado, score DESC);
 """
@@ -55,6 +56,9 @@ def init() -> None:
     config.ensure_dirs()
     with connect() as c:
         c.executescript(SCHEMA)
+        colunas = {r["name"] for r in c.execute("PRAGMA table_info(sessions)")}
+        if "bot" not in colunas:   # banco criado por uma versão anterior
+            c.execute("ALTER TABLE sessions ADD COLUMN bot INTEGER NOT NULL DEFAULT 0")
 
 
 def normalizar_contato(contato: str) -> str:
@@ -93,7 +97,7 @@ class RanqueadoJaUsado(Exception):
     pass
 
 
-def criar_sessao(player_id: str | None, modo: str, ranqueado: bool, seed: int, duracao_s: int) -> dict:
+def criar_sessao(player_id: str | None, modo: str, ranqueado: bool, seed: int, duracao_s: int, bot: bool = False) -> dict:
     sid = str(uuid.uuid4())
     with connect() as c:
         if ranqueado:
@@ -105,8 +109,8 @@ def criar_sessao(player_id: str | None, modo: str, ranqueado: bool, seed: int, d
             if cur.rowcount == 0:
                 raise RanqueadoJaUsado(player_id)
         c.execute(
-            "INSERT INTO sessions (id, player_id, modo, ranqueado, seed, duracao_s, criado_em) VALUES (?,?,?,?,?,?,?)",
-            (sid, player_id, modo, int(ranqueado), seed, duracao_s, time.time()),
+            "INSERT INTO sessions (id, player_id, modo, ranqueado, seed, duracao_s, criado_em, bot) VALUES (?,?,?,?,?,?,?,?)",
+            (sid, player_id, modo, int(ranqueado), seed, duracao_s, time.time(), int(bot)),
         )
     return get_sessao(sid)
 
@@ -123,6 +127,7 @@ def get_sessao(sid: str) -> dict | None:
     d["stats"] = json.loads(d.pop("stats_json") or "null")
     d["analises"] = json.loads(d.pop("analises_json") or "null")
     d["ranqueado"] = bool(d["ranqueado"])
+    d["bot"] = bool(d.get("bot"))
     return d
 
 
