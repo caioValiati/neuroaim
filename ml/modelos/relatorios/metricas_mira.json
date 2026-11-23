@@ -1,5 +1,5 @@
 {
- "top1": 0.9316,
+ "top1": 0.9274,
  "classes": {
   "0": "consistente",
   "1": "disperso",
@@ -8,28 +8,28 @@
  },
  "matriz_confusao_pred_x_real": [
   [
-   92,
-   2,
-   6,
-   4
+   98,
+   4,
+   0,
+   7
+  ],
+  [
+   3,
+   33,
+   0,
+   0
   ],
   [
    2,
-   32,
    0,
+   51,
    0
   ],
   [
    1,
    0,
-   53,
-   0
-  ],
-  [
-   1,
    0,
-   0,
-   41
+   35
   ]
  ],
  "fonte_dos_dados": "simulador (ml/simulador.py)"

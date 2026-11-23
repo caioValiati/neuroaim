@@ -19,3 +19,16 @@ Humanos simulados na validação: 238 de 238 continuaram classificados como huma
 Ressalva: as partidas do bot foram gravadas num navegador sem GPU (~200 ms por quadro de YOLO). No notebook
 do estande o bot fica mais rápido; regrave algumas partidas dele lá e retreine (`ml/treinar_comportamento.py`,
 poucos minutos em CPU).
+
+## Partidas reais da equipe (nov/2026)
+
+Probabilidade média de "humano" nas 4 partidas reais da equipe (`data/sessions/`):
+
+| Partida | Modelo antigo | Só simulação corrigida | Final (simulação + reais) |
+| --- | --- | --- | --- |
+| 86d5 | 0,13 | 0,49 | 0,80 |
+| 8b58 | 0,28 | 0,66 | 0,88 |
+| ceb7 | 0,05 | 0,37 | 0,77 |
+| d6d6 | 0,19 | 0,52 | 0,77 |
+
+O que mudou: o simulador passou a usar taxas de amostragem e tempos de reação reais, e a velocidade agora é calculada numa grade regular de 5 ms, o que elimina picos causados por timestamps irregulares. O modelo final inclui essas 4 partidas no treino, então os números dele nessas partidas são otimistas. A medida honesta vem de partidas novas de colegas.
