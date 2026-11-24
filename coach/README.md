@@ -23,6 +23,7 @@ Coloque as chaves num `.env` na raiz do repositório (ele não vai para o Git). 
 GEMINI_API_KEY=...        # aistudio.google.com (gemini-2.5-flash e flash-lite, cotas separadas)
 GROQ_API_KEY=...          # console.groq.com (3 modelos, cotas separadas)
 CEREBRAS_API_KEY=...      # cloud.cerebras.ai (2 modelos, cotas separadas)
+NVIDIA_API_KEY=nvapi-... # build.nvidia.com (3 modelos; ~40 pedidos/min somando todos, por isso rpm 12 em cada)
 OPENROUTER_API_KEY=...    # opcional: preencha um modelo gratuito (":free") em professores.json
 OLLAMA_LOCAL=1            # opcional: modelo local do Ollama (bom no notebook com GPU)
 ```

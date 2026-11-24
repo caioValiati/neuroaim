@@ -78,6 +78,33 @@
       "json": true
     },
     {
+      "nome": "nvidia-gpt-oss-120b",
+      "url": "https://integrate.api.nvidia.com/v1",
+      "modelo": "openai/gpt-oss-120b",
+      "chave_env": "NVIDIA_API_KEY",
+      "rpm": 12,
+      "json": true,
+      "extra": {
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "nome": "nvidia-qwen-next",
+      "url": "https://integrate.api.nvidia.com/v1",
+      "modelo": "qwen/qwen3-next-80b-a3b-instruct",
+      "chave_env": "NVIDIA_API_KEY",
+      "rpm": 12,
+      "json": true
+    },
+    {
+      "nome": "nvidia-deepseek",
+      "url": "https://integrate.api.nvidia.com/v1",
+      "modelo": "deepseek-ai/deepseek-v3.1",
+      "chave_env": "NVIDIA_API_KEY",
+      "rpm": 12,
+      "json": true
+    },
+    {
       "nome": "openrouter",
       "url": "https://openrouter.ai/api/v1",
       "modelo": "COLOQUE_AQUI_UM_MODELO_GRATUITO",
