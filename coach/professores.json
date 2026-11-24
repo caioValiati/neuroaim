@@ -1,5 +1,5 @@
 {
-  "_leia": "Professores em ordem de preferência. Sem a chave no ambiente/.env, o professor é pulado. 'rpm' = requisições por minuto respeitadas pelo script (deixe abaixo do limite do plano gratuito). Confira os nomes de modelo disponíveis na sua conta; um modelo inexistente é desativado automaticamente na execução.",
+  "_leia": "Todos os professores com chave são usados AO MESMO TEMPO. No plano gratuito cada modelo tem cota própria, então vários modelos do mesmo provedor somam velocidade. 'rpm' e 'tpm' = requisições e tokens por minuto que o script respeita (deixe abaixo do limite do seu plano: Groq em console.groq.com/settings/limits, Gemini em aistudio.google.com/rate-limit). 'extra' vai no corpo do pedido (ex.: desligar o raciocínio, que só deixa a resposta mais lenta); se o provedor recusar, o script tira sozinho. Modelo inexistente é desativado na execução.",
   "professores": [
     {
       "nome": "gemini-flash",
@@ -7,7 +7,10 @@
       "modelo": "gemini-2.5-flash",
       "chave_env": "GEMINI_API_KEY",
       "rpm": 8,
-      "json": true
+      "json": true,
+      "extra": {
+        "reasoning_effort": "none"
+      }
     },
     {
       "nome": "gemini-flash-lite",
@@ -15,14 +18,63 @@
       "modelo": "gemini-2.5-flash-lite",
       "chave_env": "GEMINI_API_KEY",
       "rpm": 12,
-      "json": true
+      "json": true,
+      "extra": {
+        "reasoning_effort": "none"
+      }
     },
     {
-      "nome": "groq-llama70b",
+      "nome": "groq-gpt-oss-120b",
       "url": "https://api.groq.com/openai/v1",
       "modelo": "openai/gpt-oss-120b",
       "chave_env": "GROQ_API_KEY",
       "rpm": 25,
+      "tpm": 7000,
+      "json": true,
+      "extra": {
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "nome": "groq-gpt-oss-20b",
+      "url": "https://api.groq.com/openai/v1",
+      "modelo": "openai/gpt-oss-20b",
+      "chave_env": "GROQ_API_KEY",
+      "rpm": 25,
+      "tpm": 7000,
+      "json": true,
+      "extra": {
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "nome": "groq-qwen",
+      "url": "https://api.groq.com/openai/v1",
+      "modelo": "qwen/qwen3.8-27b",
+      "chave_env": "GROQ_API_KEY",
+      "rpm": 25,
+      "tpm": 7000,
+      "json": true
+    },
+    {
+      "nome": "cerebras-gpt-oss-120b",
+      "url": "https://api.cerebras.ai/v1",
+      "modelo": "gpt-oss-120b",
+      "chave_env": "CEREBRAS_API_KEY",
+      "rpm": 20,
+      "tpm": 40000,
+      "json": true,
+      "extra": {
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "nome": "cerebras-qwen",
+      "url": "https://api.cerebras.ai/v1",
+      "modelo": "qwen-3.8-27b",
+      "chave_env": "CEREBRAS_API_KEY",
+      "rpm": 20,
+      "tpm": 40000,
       "json": true
     },
     {

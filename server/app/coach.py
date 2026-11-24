@@ -56,13 +56,23 @@ FERRAMENTAS = [
 BOT_REF = {"reacao_media_ms": 320.0, "precisao": 0.95}
 
 
+# Detalhes que só o telão de bastidores usa: fora do contexto do coach (prompt menor e igual ao do treino)
+_SO_BASTIDORES = {"por_tiro", "entrada", "ms", "probs_mira"}
+
+
+def _ferramenta(analise: dict | None, chave_vazia: str, tirar: tuple[str, ...] = ()) -> dict:
+    if not analise:
+        return {chave_vazia: None, "obs": "modelo ainda não disponível"}
+    return {k: v for k, v in analise.items() if k not in _SO_BASTIDORES and k not in tirar}
+
+
 def resultados_ferramentas(stats: dict, analises: dict) -> dict:
     """O que cada ferramenta devolve para esta rodada (o backend já calculou tudo)."""
     return {
         "get_stats": stats,
-        "get_rank": analises.get("rank") or {"faixa": None, "obs": "modelo ainda não disponível"},
-        "anticheat_verdict": analises.get("anticheat") or {"p_humano": None, "obs": "modelo ainda não disponível"},
-        "diagnose_heatmap": analises.get("mira") or {"padrao": None, "obs": "modelo ainda não disponível"},
+        "get_rank": _ferramenta(analises.get("rank"), "faixa"),
+        "anticheat_verdict": _ferramenta(analises.get("anticheat"), "p_humano"),
+        "diagnose_heatmap": _ferramenta(analises.get("mira"), "padrao", tirar=("probs",)),
         "compare_with_bot": {
             "dif_reacao_ms": None if stats.get("reacao_media_ms") is None else round(stats["reacao_media_ms"] - BOT_REF["reacao_media_ms"]),
             "dif_precisao": round(stats.get("precisao", 0) - BOT_REF["precisao"], 3),
@@ -135,7 +145,7 @@ def _tokens_estimados(mensagens: list[dict]) -> int:
 
 def _resumo(conteudo: dict) -> dict:
     """Versão curta do resultado de uma ferramenta, para o log do agente no telão de bastidores."""
-    return {k: v for k, v in conteudo.items() if k not in ("por_tiro", "entrada", "suspeitos", "ms")}
+    return {k: v for k, v in conteudo.items() if k != "suspeitos"}
 
 
 def treinar(stats: dict, analises: dict, pergunta: str | None = None) -> dict:

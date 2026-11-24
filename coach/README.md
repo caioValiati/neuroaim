@@ -8,20 +8,27 @@ Coach SLM do NeuroAim: destilação de um LLM professor para o Qwen3-4B, com too
 | 2. Fine-tuning QLoRA + GGUF | Google Colab com GPU T4 gratuita | `coach/treinar_coach_colab.ipynb` |
 | 3. Servir no estande | Notebook do estande | `ollama create neuroaim-coach -f coach/Modelfile` |
 
-### Professores (redundância)
+### Professores (redundância e velocidade)
 
-`coach/professores.json` lista vários professores, em ordem de preferência. O script reveza entre eles respeitando o
-limite por minuto de cada um. Quando um falha (limite estourado, servidor fora, rede), ele fica em espera e o próximo
-assume. Chave ou modelo inválido desativa aquele professor só nesta execução. Sem chave configurada, o professor é pulado.
+`coach/professores.json` lista vários professores. O script usa **todos ao mesmo tempo** (`--paralelo`, padrão: 2 pedidos
+por professor ativo, até 12) e respeita o limite de requisições (`rpm`) e de tokens por minuto (`tpm`) de cada um. No plano
+gratuito o limite de tokens é o que mais trava (Groq: cerca de 8 mil por minuto por modelo), e **cada modelo tem cota
+própria**: vários modelos do mesmo provedor somam velocidade. Quando um falha (limite estourado, servidor fora, rede), ele
+fica em espera e os outros continuam. Chave ou modelo inválido desativa aquele professor só nesta execução; parâmetro não
+aceito (erro 400) é retirado sozinho. Sem chave configurada, o professor é pulado.
 
-Coloque as chaves num `.env` na raiz do repositório (ele não vai para o Git). Basta uma; quanto mais, mais rápido e mais robusto:
+Coloque as chaves num `.env` na raiz do repositório (ele não vai para o Git). Todas são gratuitas; quanto mais, mais rápido:
 
 ```
-GEMINI_API_KEY=...        # Google AI Studio (gemini-2.5-flash e gemini-2.5-flash-lite, cotas separadas)
-GROQ_API_KEY=...          # console.groq.com (llama-3.3-70b-versatile)
-OPENROUTER_API_KEY=...    # opcional: preencha um modelo gratuito em professores.json
-OLLAMA_LOCAL=1            # opcional: usa um modelo local do Ollama como último recurso (qualidade menor)
+GEMINI_API_KEY=...        # aistudio.google.com (gemini-2.5-flash e flash-lite, cotas separadas)
+GROQ_API_KEY=...          # console.groq.com (3 modelos, cotas separadas)
+CEREBRAS_API_KEY=...      # cloud.cerebras.ai (2 modelos, cotas separadas)
+OPENROUTER_API_KEY=...    # opcional: preencha um modelo gratuito (":free") em professores.json
+OLLAMA_LOCAL=1            # opcional: modelo local do Ollama (bom no notebook com GPU)
 ```
+
+O progresso mostra a velocidade e o tempo restante:
+`[professor] 120/900 · 14.2/min · faltam ~55 min · groq-gpt-oss-120b=30, cerebras-gpt-oss-120b=52, ...`
 
 ### Progresso salvo e retomada
 
