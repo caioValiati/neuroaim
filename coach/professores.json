@@ -1,5 +1,5 @@
 {
-  "_leia": "Todos os professores com chave são usados AO MESMO TEMPO. No plano gratuito cada modelo tem cota própria, então vários modelos do mesmo provedor somam velocidade. 'rpm' e 'tpm' = requisições e tokens por minuto que o script respeita (deixe abaixo do limite do seu plano: Groq em console.groq.com/settings/limits, Gemini em aistudio.google.com/rate-limit). 'extra' vai no corpo do pedido (ex.: desligar o raciocínio, que só deixa a resposta mais lenta); se o provedor recusar, o script tira sozinho. Modelo inexistente é desativado na execução.",
+  "_leia": "Todos os professores com chave são usados AO MESMO TEMPO. No plano gratuito cada modelo tem cota própria, então vários modelos do mesmo provedor somam velocidade. 'rpm' e 'tpm' = requisições e tokens por minuto que o script respeita (deixe abaixo do limite do seu plano: Groq em console.groq.com/settings/limits, Gemini em aistudio.google.com/rate-limit). 'extra' vai no corpo do pedido (ex.: desligar o raciocínio, que só deixa a resposta mais lenta); se o provedor recusar, o script tira sozinho. Modelo inexistente é desativado na execução. Fontes com o mesmo 'grupo' dividem a cota da conta definida em 'grupos' (a NVIDIA limita ~40 pedidos/min somando todos os modelos).",
   "professores": [
     {
       "nome": "gemini-flash",
@@ -57,6 +57,54 @@
       "json": true
     },
     {
+      "nome": "nvidia-deepseek-v4.1-flash",
+      "url": "https://integrate.api.nvidia.com/v1",
+      "modelo": "deepseek-ai/deepseek-v4.1-flash",
+      "chave_env": "NVIDIA_API_KEY",
+      "grupo": "nvidia",
+      "rpm": 20,
+      "json": true
+    },
+    {
+      "nome": "nvidia-glm-5.3-flash",
+      "url": "https://integrate.api.nvidia.com/v1",
+      "modelo": "z-ai/glm-5.3-flash",
+      "chave_env": "NVIDIA_API_KEY",
+      "grupo": "nvidia",
+      "rpm": 20,
+      "json": true
+    },
+    {
+      "nome": "nvidia-nemotron-lightning",
+      "url": "https://integrate.api.nvidia.com/v1",
+      "modelo": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "chave_env": "NVIDIA_API_KEY",
+      "grupo": "nvidia",
+      "rpm": 20,
+      "json": true
+    },
+    {
+      "nome": "nvidia-gpt-oss-20b",
+      "url": "https://integrate.api.nvidia.com/v1",
+      "modelo": "openai/gpt-oss-20b",
+      "chave_env": "NVIDIA_API_KEY",
+      "grupo": "nvidia",
+      "rpm": 20,
+      "json": true,
+      "extra": {
+        "reasoning_effort": "low"
+      }
+    },
+    {
+      "nome": "nvidia-mistral-large-4",
+      "url": "https://integrate.api.nvidia.com/v1",
+      "modelo": "mistralai/mistral-large-4-1t-a52b",
+      "chave_env": "NVIDIA_API_KEY",
+      "grupo": "nvidia",
+      "rpm": 20,
+      "json": true
+    },
+    {
       "nome": "cerebras-gpt-oss-120b",
       "url": "https://api.cerebras.ai/v1",
       "modelo": "gpt-oss-120b",
@@ -69,45 +117,9 @@
       }
     },
     {
-      "nome": "cerebras-qwen",
-      "url": "https://api.cerebras.ai/v1",
-      "modelo": "qwen-3.8-27b",
-      "chave_env": "CEREBRAS_API_KEY",
-      "rpm": 20,
-      "tpm": 40000,
-      "json": true
-    },
-    {
-      "nome": "nvidia-gpt-oss-120b",
-      "url": "https://integrate.api.nvidia.com/v1",
-      "modelo": "openai/gpt-oss-120b",
-      "chave_env": "NVIDIA_API_KEY",
-      "rpm": 12,
-      "json": true,
-      "extra": {
-        "reasoning_effort": "low"
-      }
-    },
-    {
-      "nome": "nvidia-qwen-next",
-      "url": "https://integrate.api.nvidia.com/v1",
-      "modelo": "qwen/qwen3-next-80b-a3b-instruct",
-      "chave_env": "NVIDIA_API_KEY",
-      "rpm": 12,
-      "json": true
-    },
-    {
-      "nome": "nvidia-deepseek",
-      "url": "https://integrate.api.nvidia.com/v1",
-      "modelo": "deepseek-ai/deepseek-v3.1",
-      "chave_env": "NVIDIA_API_KEY",
-      "rpm": 12,
-      "json": true
-    },
-    {
       "nome": "openrouter",
       "url": "https://openrouter.ai/api/v1",
-      "modelo": "COLOQUE_AQUI_UM_MODELO_GRATUITO",
+      "modelo": "nvidia/nemotron-3-ultra-550b-a55b:free",
       "chave_env": "OPENROUTER_API_KEY",
       "rpm": 15,
       "json": false
@@ -120,5 +132,10 @@
       "rpm": 60,
       "json": true
     }
-  ]
+  ],
+  "grupos": {
+    "nvidia": {
+      "rpm": 36
+    }
+  }
 }

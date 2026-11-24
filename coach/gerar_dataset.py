@@ -87,6 +87,7 @@ class _Fonte:
         self.tpm = cfg.get("tpm")                  # limite de tokens por minuto (o que mais trava no plano gratuito)
         self.extra = dict(cfg.get("extra") or {})  # campos extras do corpo, ex.: {"reasoning_effort": "low"}
         self.json = cfg.get("json", True)
+        self.grupo = cfg.get("grupo")              # fontes que dividem a mesma cota da conta (ex.: NVIDIA)
         self.livre_em = 0.0          # só usa de novo depois deste instante (limite de taxa / espera)
         self.falhas = 0
         self.erros_400 = 0
@@ -107,11 +108,14 @@ class Professor:
         self.tipo = tipo
         self.espera_max_s = espera_max_s
         self.fontes: list[_Fonte] = []
+        self.grupos: dict[str, dict] = {}
         self.trava = threading.Lock()
         if tipo == "falso":
             return
         cfg = json.loads((arquivo or RAIZ / "coach" / "professores.json").read_text(encoding="utf-8"))
         self.fontes = [_Fonte(c) for c in cfg["professores"]]
+        # grupos: {"nvidia": {"rpm": 38}} = todos os modelos com "grupo": "nvidia" somados ficam abaixo de 38/min
+        self.grupos = {g: {"intervalo": 60.0 / max(1, c.get("rpm", 30)), "livre_em": 0.0} for g, c in (cfg.get("grupos") or {}).items()}
         ativos = [f.nome for f in self.fontes if f.ativo]
         if not ativos:
             sys.exit("Nenhum professor com chave configurada. Defina GEMINI_API_KEY, GROQ_API_KEY etc. no ambiente ou no .env.")
@@ -132,11 +136,14 @@ class Professor:
             if not ativos:
                 raise ProfessorIndisponivel("todos os professores foram desativados (chave ou modelo inválido)")
             agora = time.monotonic()
-            prontos = sorted((f for f in ativos if f.livre_em <= agora), key=lambda f: (f.falhas, f.ocupado, f.usos))
+            livre = lambda f: max(f.livre_em, self.grupos[f.grupo]["livre_em"] if f.grupo in self.grupos else 0.0)  # noqa: E731
+            prontos = sorted((f for f in ativos if livre(f) <= agora), key=lambda f: (f.falhas, f.ocupado, f.usos))
             if not prontos:
-                return min(f.livre_em for f in ativos) - agora
+                return min(livre(f) for f in ativos) - agora
             f = prontos[0]
             f.livre_em = agora + f.intervalo(tokens)
+            if f.grupo in self.grupos:
+                self.grupos[f.grupo]["livre_em"] = agora + self.grupos[f.grupo]["intervalo"]
             f.ocupado += 1
             return f
 
