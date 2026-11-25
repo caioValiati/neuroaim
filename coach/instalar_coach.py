@@ -12,6 +12,7 @@ O que faz:
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -34,17 +35,39 @@ def falhar(msg: str) -> None:
     sys.exit(f"\n[ERRO] {msg}")
 
 
+def achar_ollama() -> str | None:
+    """Procura o executável no PATH e nos locais padrão do instalador do Windows/macOS.
+    (Um terminal aberto antes de instalar o Ollama não enxerga o PATH novo.)"""
+    if achado := shutil.which("ollama"):
+        return achado
+    candidatos = [
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe",
+        Path(os.environ.get("ProgramFiles", "")) / "Ollama" / "ollama.exe",
+        Path("/usr/local/bin/ollama"),
+        Path("/Applications/Ollama.app/Contents/Resources/ollama"),
+    ]
+    return next((str(c) for c in candidatos if c.is_file()), None)
+
+
+EXE = "ollama"
+
+
 def ollama(*args: str) -> str:
-    r = subprocess.run(["ollama", *args], capture_output=True, text=True, encoding="utf-8")
+    r = subprocess.run([EXE, *args], capture_output=True, text=True, encoding="utf-8")
     if r.returncode != 0:
         falhar(f"`ollama {' '.join(args)}` falhou:\n{r.stderr.strip()}")
     return r.stdout
 
 
 def main() -> None:
+    global EXE
     passo("Conferindo o Ollama")
-    if not shutil.which("ollama"):
-        falhar("Ollama não encontrado. Instale em https://ollama.com/download e abra o app.")
+    exe = achar_ollama()
+    if not exe:
+        falhar("Ollama não encontrado. Instale em https://ollama.com/download e abra o app.\n"
+               "Se já instalou, feche e abra o VS Code de novo (o terminal antigo não vê o PATH novo).")
+    EXE = exe
+    print(f"ok: {EXE}")
     try:
         httpx.get(f"{OLLAMA}/api/version", timeout=5).raise_for_status()
     except httpx.HTTPError:
@@ -56,7 +79,7 @@ def main() -> None:
     print(f"ok: {GGUF.name} ({GGUF.stat().st_size / 1e9:.2f} GB)")
 
     passo("Copiando o template oficial do Qwen3 (baixa o qwen3:4b na primeira vez, ~2,5 GB)")
-    subprocess.run(["ollama", "pull", "qwen3:4b"], check=False)
+    subprocess.run([EXE, "pull", "qwen3:4b"], check=False)
     template = ollama("show", "qwen3:4b", "--template").strip()
     if "tool" not in template.lower():
         falhar("O template do qwen3:4b não tem suporte a ferramentas. Atualize o Ollama e rode de novo.")
@@ -68,7 +91,7 @@ def main() -> None:
         "PARAMETER temperature 0.4\nPARAMETER num_ctx 4096\nPARAMETER stop \"<|im_end|>\"\n",
         encoding="utf-8",
     )
-    r = subprocess.run(["ollama", "create", MODELO, "-f", modelfile.name], cwd=PASTA)
+    r = subprocess.run([EXE, "create", MODELO, "-f", modelfile.name], cwd=PASTA)
     if r.returncode != 0:
         falhar("`ollama create` falhou (veja a mensagem acima).")
 
