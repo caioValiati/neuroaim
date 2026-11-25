@@ -29,18 +29,38 @@
     </g>
   </svg>
   <div id="flash"></div>
+  <div id="tutorial" class="oculto">
+    <div class="tut-topo"><span id="tut-passo">1/5</span><b id="tut-titulo"></b></div>
+    <p id="tut-texto"></p>
+    <div class="tut-barra"><div id="tut-progresso"></div></div>
+    <p id="tut-aviso" class="oculto"></p>
+  </div>
+  <div id="teclas" class="oculto">
+    <div class="teclado">
+      <span></span><kbd data-tecla="KeyW">W</kbd><span></span>
+      <kbd data-tecla="KeyA">A</kbd><kbd data-tecla="KeyS">S</kbd><kbd data-tecla="KeyD">D</kbd>
+    </div>
+    <div class="teclas-extra"><kbd data-tecla="ShiftLeft" class="largo">Shift</kbd><kbd data-tecla="Space" class="espaco">Espaço</kbd></div>
+    <p class="teclas-leg">andar · devagar · pular · <b>Esc</b> pausa</p>
+  </div>
   <canvas id="visao-bot" class="oculto"></canvas>
 
   <section id="menu" class="tela">
     <div class="cartao">
       <h1 class="logo">NEURO<span>//</span>AIM</h1>
       <p class="sub">Aim trainer com IA: coach, anti-cheat e um bot que só enxerga a tela.</p>
+      <button class="btn destaque-tut" data-acao="tutorial">Primeira vez? Tutorial de 1 minuto <small>mouse, W A S D, tiro e refém</small></button>
       <button class="btn primario" data-acao="ranqueado">Partida ranqueada <small>1 tentativa · vale prêmio</small></button>
       <div class="linha">
         <button class="btn" data-acao="treino-flick">Treino: Flick</button>
         <button class="btn" data-acao="treino-refem">Treino: Refém</button>
       </div>
-      <button class="btn oculto" id="btn-bot" data-acao="bot">Assistir o bot de visão jogar <small>YOLO no navegador · mesmo cenário da ranqueada</small></button>
+      <h3>Demonstração do anti-cheat</h3>
+      <div class="linha">
+        <button class="btn btn-bot" data-acao="bot-rage" disabled>Aimbot YOLO · rage <small>trava na hora</small></button>
+        <button class="btn btn-bot" data-acao="bot-humanizado" disabled>Aimbot YOLO · humanizado <small>tenta parecer gente</small></button>
+      </div>
+      <p class="nota" id="nota-bot">Carregando o modelo YOLO…</p>
       <label class="sens">Sensibilidade <input id="sens" type="number" min="0.1" max="5" step="0.05" value="1.0" /></label>
       <p id="status-servidor" class="nota"></p>
     </div>
@@ -84,17 +104,34 @@
     </div>
   </section>
 
+  <section id="tutorial-fim" class="tela oculto">
+    <div class="cartao">
+      <h2>Pronto para jogar!</h2>
+      <ul class="regras">
+        <li>A ranqueada dura <b>30 s</b> e todos jogam do mesmo lugar: <b>só mirar e atirar</b>, sem andar.</li>
+        <li><b class="vermelho">Vermelho</b>: +100 · <b class="azul">Azul</b>: −300</li>
+        <li>Precisão vale até <b>+2000</b>: atirar sem mirar derruba o bônus.</li>
+      </ul>
+      <div class="linha">
+        <button class="btn" data-acao="menu">Menu</button>
+        <button class="btn primario" data-acao="treino-refem">Fazer um treino</button>
+      </div>
+    </div>
+  </section>
+
   <section id="contagem" class="tela oculto"><div id="contagem-num">3</div></section>
 
   <section id="pausa" class="tela oculto">
     <div class="cartao"><h2>Mouse liberado</h2><button class="btn primario" data-acao="voltar-jogo">Clique para voltar</button>
-      <p class="nota">O tempo continua correndo.</p></div>
+      <p class="nota" id="pausa-nota">O tempo continua correndo.</p>
+      <button class="btn oculto" id="btn-sair-tutorial" data-acao="sair-tutorial">Sair do tutorial</button></div>
   </section>
 
   <section id="resultado" class="tela oculto">
     <div class="cartao largo">
       <p class="sub" id="res-titulo">Resultado</p>
       <div id="res-score">0</div>
+      <div id="res-veredito" class="oculto"></div>
       <div class="grade-stats" id="res-stats"></div>
       <div id="res-ranking" class="nota"></div>
       <h3>O que as IAs acharam</h3>

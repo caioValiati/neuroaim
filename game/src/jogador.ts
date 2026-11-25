@@ -24,6 +24,11 @@ export class Jogador {
     window.addEventListener('blur', () => this.teclas.clear());
   }
 
+  /** Teclas de movimento apertadas agora (tutorial e dica de teclas na tela). */
+  get pressionadas(): ReadonlySet<string> {
+    return this.teclas;
+  }
+
   get velocidade(): number {
     return Math.hypot(this.vel.x, this.vel.z);
   }

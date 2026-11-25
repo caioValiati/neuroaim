@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { brilho } from './texturas';
+import { brilho, chapado } from './blockout';
 
 /**
  * Pistola em primeira pessoa, desenhada numa cena/câmera próprias (por cima do mapa, sem atravessar paredes).
@@ -20,8 +20,8 @@ export class Arma {
   visivel = true;
 
   constructor(luzNaCena: THREE.Scene, private cameraJogo: THREE.Camera) {
-    this.cena.add(new THREE.HemisphereLight(0xdfe6f5, 0x3a332c, 2.2));
-    const key = new THREE.DirectionalLight(0xffffff, 2.2);
+    this.cena.add(new THREE.HemisphereLight(0xf3f6fa, 0x7d776c, 2.4));
+    const key = new THREE.DirectionalLight(0xffffff, 1.8);
     key.position.set(-1, 2, 1.5);
     this.cena.add(key);
     this.modelo.add(...pistola());
@@ -84,43 +84,27 @@ export class Arma {
   }
 }
 
-/** Pistola montada com primitivas (unidades em metros). */
+/** Pistola de blockout: só caixas, cores chapadas (unidades em metros). */
 function pistola(): THREE.Object3D[] {
-  const preto = new THREE.MeshStandardMaterial({ color: 0x4a515c, metalness: 0.55, roughness: 0.38 });
-  const cinza = new THREE.MeshStandardMaterial({ color: 0x6a717c, metalness: 0.5, roughness: 0.42 });
-  const grip = new THREE.MeshStandardMaterial({ color: 0x33373e, metalness: 0.1, roughness: 0.85 });
-  const laranja = new THREE.MeshStandardMaterial({ color: 0xffa23a, emissive: 0xff7a10, emissiveIntensity: 2 });
-  const luva = new THREE.MeshStandardMaterial({ color: 0x3b3a36, roughness: 0.95 });
+  const corpo = chapado(0x3d434c, { rugosidade: 0.7 });
+  const claro = chapado(0x7b828c, { rugosidade: 0.7 });
+  const destaque = chapado(0xe2b443, { rugosidade: 0.6 });
+  const mao = chapado(0x5b6169, { rugosidade: 0.9 });
   const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, rx = 0) => {
     const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
     b.position.set(x, y, z);
     b.rotation.x = rx;
     return b;
   };
-  const partes: THREE.Object3D[] = [
-    box(0.034, 0.036, 0.2, preto, 0, 0.032, 0.02),           // ferrolho
-    box(0.03, 0.026, 0.17, cinza, 0, 0.002, 0.03),           // armação
-    box(0.03, 0.105, 0.045, grip, 0, -0.055, -0.05, -0.28),  // empunhadura
-    box(0.006, 0.01, 0.006, preto, 0, 0.055, 0.105),         // massa de mira
-    box(0.022, 0.01, 0.006, preto, 0, 0.055, -0.07),         // alça de mira
-    box(0.004, 0.004, 0.004, laranja, 0.006, 0.056, -0.07),
-    box(0.004, 0.004, 0.004, laranja, -0.006, 0.056, -0.07),
-    box(0.004, 0.004, 0.004, laranja, 0, 0.061, 0.105),
+  return [
+    box(0.034, 0.036, 0.21, corpo, 0, 0.032, 0.02),            // ferrolho
+    box(0.03, 0.026, 0.17, claro, 0, 0.002, 0.03),             // armação
+    box(0.03, 0.105, 0.045, corpo, 0, -0.055, -0.05, -0.28),   // empunhadura
+    box(0.014, 0.014, 0.03, claro, 0, 0.032, 0.13),            // cano
+    box(0.006, 0.01, 0.006, destaque, 0, 0.055, 0.105),        // massa de mira
+    box(0.022, 0.01, 0.006, destaque, 0, 0.055, -0.07),        // alça de mira
+    box(0.005, 0.02, 0.05, claro, 0, -0.018, 0.005),           // guarda-mato
+    box(0.05, 0.06, 0.07, mao, 0.006, -0.06, -0.045, -0.28),   // mão
+    box(0.055, 0.055, 0.16, mao, 0.02, -0.12, -0.12, -0.9),    // antebraço
   ];
-  for (let i = 0; i < 6; i++) partes.push(box(0.035, 0.022, 0.003, cinza, 0, 0.04, -0.06 + i * 0.008)); // serrilhado
-  const cano = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.02, 12), cinza);
-  cano.rotation.x = Math.PI / 2;
-  cano.position.set(0, 0.032, 0.125);
-  const guarda = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.004, 6, 16, Math.PI), cinza);
-  guarda.rotation.set(0, Math.PI / 2, Math.PI);
-  guarda.position.set(0, -0.012, 0.005);
-  // mão (luva) segurando a empunhadura
-  const mao = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.06, 4, 10), luva);
-  mao.position.set(0.006, -0.06, -0.04);
-  mao.rotation.x = -0.28;
-  const pulso = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.16, 12), luva);
-  pulso.position.set(0.02, -0.12, -0.12);
-  pulso.rotation.x = -0.9;
-  partes.push(cano, guarda, mao, pulso);
-  return partes;
 }

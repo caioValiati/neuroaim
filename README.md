@@ -75,9 +75,15 @@ As premissas do custo (preço da API, dólar, potência do notebook e tarifa de 
 | Espaço | Pular |
 | Esc | Soltar o mouse |
 
+No menu, **"Primeira vez? Tutorial de 1 minuto"** ensina, passo a passo, a olhar com o mouse, andar com W A S D (as teclas aparecem na tela e acendem quando apertadas), atirar, não atirar no refém e acertar alvos que somem rápido. O tutorial roda só no navegador e não conta para nada. Nos treinos com movimento, as teclas ficam num canto da tela como lembrete.
+
 Na ranqueada e no bot de visão o movimento fica desligado: todos jogam do mesmo ponto, o que deixa o ranking justo e os dados do anti-cheat comparáveis.
 
 O anti-cheat nunca acusa ninguém na tela: abaixo de 50% de "humano" o resultado aparece como "Inconclusivo" ou "Movimento atípico", e quem decide é a equipe.
+
+### Demonstração do anti-cheat (aimbot YOLO)
+
+No menu, **"Aimbot YOLO · rage"** (trava no alvo na hora) e **"Aimbot YOLO · humanizado"** (aproxima aos poucos, com ruído) põem o bot de visão para jogar a ranqueada. Ele só recebe a imagem da tela: a cada quadro o YOLO11n detecta os alvos no navegador e o bot gira a mira pelo controle virtual. Na tela aparecem as caixas detectadas, a linha da mira até o alvo escolhido e, no canto, a imagem 416 × 416 que entra no modelo. No fim, o resultado destaca se a LSTM do anti-cheat percebeu o bot. A partida do bot não entra no ranking e fica marcada como bot no backend (dado para retreinar o anti-cheat).
 
 Sem o backend, o jogo roda em modo treino local. Sem o Ollama, o coach por regras responde no lugar do SLM.
 

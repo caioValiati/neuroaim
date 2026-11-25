@@ -11,6 +11,7 @@ import { Jogador as Movimento } from './jogador';
 import { Mira } from './mira';
 import { gerarQuadro } from './dataset';
 import { Partida, type ResultadoPartida } from './partida';
+import { Tutorial, type PassoUI } from './tutorial';
 
 // ------------------------------------------------------------------ cena 3D
 const palco = document.getElementById('palco')!;
@@ -19,8 +20,8 @@ const qualidadeBaixa = new URLSearchParams(location.search).get('qualidade') ===
 const renderer = new THREE.WebGLRenderer({ antialias: !qualidadeBaixa, powerPreference: 'high-performance' });
 renderer.setPixelRatio(qualidadeBaixa ? 0.5 : Math.min(window.devicePixelRatio, 1.5));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.3;
+renderer.toneMapping = THREE.NeutralToneMapping;   // cores chapadas do blockout sem "lavar"
+renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = !qualidadeBaixa;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -43,7 +44,14 @@ const mira = new Mira(renderer.domElement);
 const partida = new Partida(camera, mira, alvos);
 partida.aoDisparo = () => arma.disparar();
 const bot = new BotVisao(renderer.domElement, document.getElementById('visao-bot') as HTMLCanvasElement, mira, partida);
-void bot.carregar().then((ok) => document.getElementById('btn-bot')!.classList.toggle('oculto', !ok));
+void bot.carregar().then((ok) => {
+  document.querySelectorAll<HTMLButtonElement>('.btn-bot').forEach((b) => { b.disabled = !ok; });
+  document.getElementById('nota-bot')!.textContent = ok
+    ? 'O bot joga a ranqueada vendo só a tela. No fim, veja se o anti-cheat percebeu.'
+    : 'Modelo YOLO não encontrado (game/public/models/yolo_alvos.onnx).';
+});
+const tutorial = new Tutorial(camera, mira, alvos, movimento);
+tutorial.aoDisparo = () => arma.disparar();
 
 /** FOV horizontal (padrão dos jogos) -> FOV vertical do Three.js, conforme a proporção da tela. */
 function fovVertical(fovH: number): number {
@@ -66,6 +74,8 @@ function loop(agora: number): void {
   movimento.atualizar(dt, mira.yaw);
   camera.position.copy(olho);
   partida.tick(agora);
+  tutorial.tick();
+  atualizarTeclas();
   camera.rotation.set(mira.pitch * DEG, mira.yaw * DEG, 0);
   arma.atualizar(dt, mira.yaw, mira.pitch, movimento.velocidade);
   renderer.clear();
@@ -92,7 +102,7 @@ if (modoDataset) {
 
 // ------------------------------------------------------------------ UI
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const telas = ['menu', 'cadastro', 'pronto', 'contagem', 'pausa', 'resultado'];
+const telas = ['menu', 'cadastro', 'pronto', 'contagem', 'pausa', 'resultado', 'tutorial-fim'];
 function mostrar(id: string | null): void {
   for (const t of telas) $(t).classList.toggle('oculto', t !== id);
 }
@@ -104,7 +114,7 @@ function toast(msg: string): void {
 }
 
 interface Drill { modo: Modo; tamanho_alvo: number; duracao_s: number }
-interface Pendente { modo: Modo; ranqueado: boolean; jogador?: Jogador; drill?: Drill; bot?: boolean }
+interface Pendente { modo: Modo; ranqueado: boolean; jogador?: Jogador; drill?: Drill; bot?: 'rage' | 'humanizado' }
 let pendente: Pendente | null = null;
 let servidorOnline = false;
 let drillSugerido: Drill | null = null;
@@ -129,12 +139,16 @@ document.body.addEventListener('click', (e) => {
     case 'treino-refem': prepararTreino('refem'); break;
     case 'voltar': case 'menu': mostrar('menu'); void checarServidor(); break;
     case 'de-novo': prepararTreino(pendente?.modo === 'flick' ? 'flick' : 'refem'); break;
-    case 'bot':
-      pendente = { modo: 'refem', ranqueado: false, bot: true };
-      $('pronto-titulo').textContent = 'Bot de visão · mesmo cenário da ranqueada';
+    case 'bot-rage': case 'bot-humanizado': {
+      const perfil = acao === 'bot-rage' ? 'rage' : 'humanizado';
+      pendente = { modo: 'refem', ranqueado: false, bot: perfil };
+      $('pronto-titulo').textContent = `Aimbot YOLO (${perfil}) · mesmo cenário da ranqueada`;
       $('regra-refem').classList.remove('oculto');
       mostrar('pronto');
       break;
+    }
+    case 'tutorial': void iniciarTutorial(); break;
+    case 'sair-tutorial': tutorial.cancelar(); break;
     case 'treino-coach':
       if (drillSugerido) prepararTreino(drillSugerido.modo, drillSugerido);
       break;
@@ -191,7 +205,7 @@ async function comecar(): Promise<void> {
   let modo = pendente.modo;
   if (servidorOnline) {
     try {
-      const s = await api.novaSessao({ player_id: pendente.jogador?.player_id, modo, ranqueado: pendente.ranqueado, duracao_s: pendente.drill?.duracao_s, bot: pendente.bot });
+      const s = await api.novaSessao({ player_id: pendente.jogador?.player_id, modo, ranqueado: pendente.ranqueado, duracao_s: pendente.drill?.duracao_s, bot: !!pendente.bot });
       ({ session_id: sessionId, seed, duracao_s: duracaoS, modo } = s);
     } catch (err) {
       document.exitPointerLock();
@@ -203,14 +217,17 @@ async function comecar(): Promise<void> {
   mostrar(null);
   $('hud').classList.remove('oculto');
   $('mira-centro').classList.remove('oculto');
-  $('hud-modo').textContent = pendente.bot ? 'Bot de visão jogando' : pendente.ranqueado ? `Ranqueada · ${pendente.jogador!.apelido}` : `Treino · ${modo}`;
-  if (pendente.bot) bot.ligar();
+  $('hud-modo').textContent = pendente.bot ? `Aimbot YOLO · ${pendente.bot}` : pendente.ranqueado ? `Ranqueada · ${pendente.jogador!.apelido}` : `Treino · ${modo}`;
+  if (pendente.bot) { bot.perfil = pendente.bot; bot.ligar(); }
   movimento.reiniciar();
   movimento.livre = !pendente.ranqueado && !pendente.bot;   // ranqueada e bot: todos do mesmo lugar
+  mostrarTeclas(movimento.livre ? 'dica' : null);
   drillSugerido = null;
   $('btn-coach').classList.add('oculto');
-  const res = await partida.iniciar({ sessionId, modo, seed, duracaoS, ranqueado: pendente.ranqueado, escalaAlvo: pendente.drill?.tamanho_alvo });
+  const res = await partida.iniciar({ sessionId, modo, seed, duracaoS, ranqueado: pendente.ranqueado, escalaAlvo: pendente.drill?.tamanho_alvo,
+                                     extraInicio: pendente.bot ? { bot_perfil: pendente.bot } : undefined });
   bot.desligar();
+  mostrarTeclas(null);
   $('hud').classList.add('oculto');
   $('mira-centro').classList.add('oculto');
   document.exitPointerLock();
@@ -246,16 +263,64 @@ partida.aoCoach = (c) => {
   }
 };
 
+// ------------------------------------------------------------------ tutorial e teclas na tela
+function hitmarker(refem: boolean): void {
+  const h = $('hitmarker');
+  h.classList.toggle('refem', refem);
+  h.classList.add('ativo');
+  window.setTimeout(() => h.classList.remove('ativo'), 60);
+}
+
+function mostrarTeclas(modo: 'dica' | 'grande' | null): void {
+  $('teclas').classList.toggle('oculto', modo === null);
+  $('teclas').classList.toggle('grande', modo === 'grande');
+}
+
+const kbds = [...document.querySelectorAll<HTMLElement>('#teclas kbd')];
+function atualizarTeclas(): void {
+  if ($('teclas').classList.contains('oculto')) return;
+  for (const k of kbds) {
+    const ativa = movimento.pressionadas.has(k.dataset.tecla!);
+    k.classList.toggle('ativa', ativa);
+    if (ativa && tutorial.ativo && $('teclas').classList.contains('grande')) k.classList.add('feita');
+  }
+}
+
+tutorial.aoAcerto = (classe) => hitmarker(classe === 'refem');
+tutorial.aoMudar = (ui: PassoUI) => {
+  $('tut-passo').textContent = `${ui.numero}/${ui.total}`;
+  $('tut-titulo').textContent = ui.titulo;
+  $('tut-texto').textContent = ui.texto;
+  $('tut-progresso').style.width = `${Math.round(ui.progresso * 100)}%`;
+  $('tut-aviso').textContent = ui.aviso ?? '';
+  $('tut-aviso').classList.toggle('oculto', !ui.aviso);
+  mostrarTeclas(ui.teclas ? 'grande' : 'dica');
+};
+
+async function iniciarTutorial(): Promise<void> {
+  pendente = null;
+  await mira.travar();
+  mostrar(null);
+  kbds.forEach((k) => k.classList.remove('feita'));
+  $('tutorial').classList.remove('oculto');
+  $('mira-centro').classList.remove('oculto');
+  movimento.reiniciar();
+  movimento.livre = true;
+  await tutorial.iniciar();
+  $('tutorial').classList.add('oculto');
+  $('mira-centro').classList.add('oculto');
+  mostrarTeclas(null);
+  document.exitPointerLock();
+  mostrar(tutorial.concluido ? 'tutorial-fim' : 'menu');
+}
+
 partida.ouvinte = (ev, p, restante) => {
   if (ev === 'tick') {
     $('hud-tempo').textContent = (restante / 1000).toFixed(1);
     $('hud-score').textContent = String(p.score);
     $('hud-prec').textContent = p.tiros ? `${Math.round(p.precisao * 100)}%` : '—';
   } else if (ev === 'acerto' || ev === 'refem') {
-    const h = $('hitmarker');
-    h.classList.toggle('refem', ev === 'refem');
-    h.classList.add('ativo');
-    window.setTimeout(() => h.classList.remove('ativo'), 60);
+    hitmarker(ev === 'refem');
   }
   if (ev === 'refem') {
     const f = $('flash');
@@ -265,6 +330,9 @@ partida.ouvinte = (ev, p, restante) => {
 };
 
 document.addEventListener('pointerlockchange', () => {
+  $('pausa-nota').classList.toggle('oculto', tutorial.ativo);
+  $('btn-sair-tutorial').classList.toggle('oculto', !tutorial.ativo);
+  if (tutorial.ativo) { mostrar(mira.travado ? null : 'pausa'); return; }
   if (!partida.ativa || pendente?.bot) return;
   if (mira.travado) mostrar(null);
   else mostrar('pausa');
@@ -282,7 +350,8 @@ async function mostrarResultado(res: ResultadoPartida): Promise<void> {
   const srv = res.servidor as { score: number; stats: Record<string, number | null>; analises: Record<string, unknown> } | null;
   const score = srv?.score ?? res.local.score;
   const st = srv?.stats;
-  $('res-titulo').textContent = pendente?.bot ? 'Resultado do bot de visão' : pendente?.ranqueado ? 'Resultado da ranqueada' : 'Resultado do treino';
+  $('res-titulo').textContent = pendente?.bot ? `Resultado do aimbot YOLO (${pendente.bot})` : pendente?.ranqueado ? 'Resultado da ranqueada' : 'Resultado do treino';
+  mostrarVeredito(srv?.analises as Record<string, Record<string, unknown> | null> | undefined);
   $('res-score').textContent = String(score);
   const prec = st?.precisao ?? res.local.precisao;
   const reacao = st?.reacao_media_ms ?? res.local.reacaoMediaMs;
@@ -324,11 +393,32 @@ async function mostrarResultado(res: ResultadoPartida): Promise<void> {
   mostrar('resultado');
 }
 
+/** No modo aimbot, o destaque do resultado é a resposta do anti-cheat. */
+function mostrarVeredito(an: Record<string, Record<string, unknown> | null> | undefined): void {
+  const el = $('res-veredito');
+  el.classList.toggle('oculto', !pendente?.bot);
+  el.classList.remove('passou');
+  if (!pendente?.bot) return;
+  const ac = an?.anticheat;
+  if (!ac) {
+    el.innerHTML = '<b>Anti-cheat sem resposta</b>Ligue o backend para a LSTM analisar o movimento do bot.';
+    return;
+  }
+  const p = Number(ac.p_humano), pct = Math.round(p * 100);
+  if (p < 0.5) {
+    el.innerHTML = `<b>O anti-cheat percebeu: ${pct}% humano</b>A LSTM olhou o movimento da mira em volta de cada tiro e marcou como ${p < 0.2 ? 'movimento atípico' : 'inconclusivo'}. Num campeonato, a equipe revisaria o replay.`;
+  } else {
+    el.classList.add('passou');
+    el.innerHTML = `<b>Passou como humano: ${pct}%</b>Este perfil imitou bem o movimento de uma pessoa. É por isso que o anti-cheat nunca decide sozinho: a equipe revisa os casos.`;
+  }
+}
+
 // Controle virtual: usado pelo bot de visão e pelos testes automatizados.
 declare global { interface Window { neuroaim: unknown } }
 window.neuroaim = {
   girar: (dx: number, dy: number) => mira.girar(dx, dy),
-  atirar: () => partida.atirar(),
+  atirar: () => (mira.aoAtirar ? mira.aoAtirar() : partida.atirar()),   // partida ou tutorial, o que estiver ativo
+  tutorial: () => iniciarTutorial(),
   estado: () => ({ yaw: mira.yaw, pitch: mira.pitch, ativa: partida.ativa, alvos: alvos.lista().map(({ id, classe, yaw, pitch }) => ({ id, classe, yaw, pitch })) }),
   iniciarTreino: (modo: Modo = 'refem', seed = 1, duracaoS = 30) => {
     mostrar(null);

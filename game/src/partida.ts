@@ -14,6 +14,7 @@ export interface ConfigPartida {
   duracaoS: number;
   ranqueado: boolean;
   escalaAlvo?: number;        // treino sugerido pelo coach (0.6 a 1.6)
+  extraInicio?: Record<string, unknown>;   // campos extras no evento "inicio" (ex.: perfil do aimbot)
 }
 
 export interface Placar {
@@ -75,7 +76,7 @@ export class Partida {
       this.telemetria.evento({
         tipo: 'inicio', modo: cfg.modo, fov: JOGO.fov, sens: this.mira.sens,
         graus_por_contagem: JOGO.grausPorContagem,
-        tela: { w: window.innerWidth, h: window.innerHeight }, hz_estimado: null,
+        tela: { w: window.innerWidth, h: window.innerHeight }, hz_estimado: null, ...cfg.extraInicio,
       });
     }
     this.mira.aoMover = (dx, dy, t) => {
