@@ -1,10 +1,20 @@
 {
  "professor": "api",
  "perguntas": 100,
- "brutos": 6,
- "aprovados": 6,
+ "brutos": 709,
+ "aprovados": 566,
  "aprovados_por_professor": {
-  "groq-llama70b": 6
+  "groq-llama70b": 149,
+  "gemini-flash-lite": 49,
+  "gemini-flash": 33,
+  "groq-qwen": 183,
+  "groq-gpt-oss-120b": 60,
+  "groq-gpt-oss-20b": 49,
+  "openrouter": 43
  },
- "rejeitados": {}
+ "rejeitados": {
+  "ferramenta_invalida": 116,
+  "numero_inventado": 26,
+  "json_incompleto": 1
+ }
 }

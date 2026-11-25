@@ -1,0 +1,18 @@
+{"tipo": "inicio", "modo": "refem", "fov": 103, "sens": 1, "graus_por_contagem": 0.07, "tela": {"w": 1920, "h": 911}, "hz_estimado": null}
+{"tipo": "spawn", "t": 400.1, "alvo": 44, "classe": "refem", "yaw": 28.094, "pitch": -3.097, "dist": 12.015, "raio_graus": 2.145}
+{"tipo": "despawn", "t": 1516.8, "alvo": 44, "motivo": "timeout"}
+{"tipo": "spawn", "t": 1700, "alvo": 45, "classe": "inimigo", "yaw": 21.164, "pitch": 5.079, "dist": 17.168, "raio_graus": 1.168}
+{"tipo": "despawn", "t": 3300.1, "alvo": 45, "motivo": "timeout"}
+{"tipo": "spawn", "t": 3483.4, "alvo": 46, "classe": "inimigo", "yaw": 3.217, "pitch": -1.609, "dist": 15.961, "raio_graus": 1.256}
+{"tipo": "despawn", "t": 5100.1, "alvo": 46, "motivo": "timeout"}
+{"tipo": "spawn", "t": 5283.4, "alvo": 47, "classe": "inimigo", "yaw": -15.701, "pitch": 0.386, "dist": 15.88, "raio_graus": 1.263}
+{"tipo": "despawn", "t": 6900.1, "alvo": 47, "motivo": "timeout"}
+{"tipo": "spawn", "t": 7083.4, "alvo": 48, "classe": "inimigo", "yaw": 0.885, "pitch": 6.315, "dist": 13.937, "raio_graus": 1.439}
+{"tipo": "despawn", "t": 8683.5, "alvo": 48, "motivo": "timeout"}
+{"tipo": "spawn", "t": 8866.8, "alvo": 49, "classe": "refem", "yaw": 0.918, "pitch": 8.649, "dist": 12.569, "raio_graus": 2.05}
+{"tipo": "despawn", "t": 9983.6, "alvo": 49, "motivo": "timeout"}
+{"tipo": "spawn", "t": 10166.7, "alvo": 50, "classe": "inimigo", "yaw": -32.76, "pitch": 15.577, "dist": 14.672, "raio_graus": 1.367}
+{"tipo": "despawn", "t": 11783.6, "alvo": 50, "motivo": "timeout"}
+{"tipo": "spawn", "t": 11966.7, "alvo": 51, "classe": "inimigo", "yaw": -13.727, "pitch": 2.932, "dist": 11.945, "raio_graus": 1.678}
+{"tipo": "despawn", "t": 13583.4, "alvo": 51, "motivo": "timeout"}
+{"tipo": "spawn", "t": 13766.8, "alvo": 52, "classe": "inimigo", "yaw": 41.162, "pitch": 13.373, "dist": 11.959, "raio_graus": 1.676}
