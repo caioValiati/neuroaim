@@ -85,7 +85,7 @@ Sem o backend, o jogo roda em modo treino local. Sem o Ollama, o coach por regra
 
 1. Gere o dataset com o LLM professor (qualquer PC com internet; sem GPU): veja `coach/README.md`.
 2. Rode `coach/treinar_coach_colab.ipynb` no Google Colab (GPU T4 gratuita) e baixe o `.gguf`.
-3. `ollama create neuroaim-coach -f coach/Modelfile` (instruções no próprio arquivo).
+3. Coloque o `.gguf` em `coach/neuroaim-coach-Q4_K_M.gguf`, abra o Ollama e rode `python coach/instalar_coach.py` (cria o modelo `neuroaim-coach` e testa).
 
 ### Parâmetros de URL do jogo
 

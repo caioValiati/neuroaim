@@ -1,3 +1,4 @@
+# Prefira: python coach/instalar_coach.py (faz os passos abaixo sozinho e testa o modelo).
 # Coach do NeuroAim no Ollama.
 # 1) Coloque o .gguf baixado do Colab nesta pasta com o nome abaixo.
 # 2) Copie o template oficial do Qwen3 (ele já sabe lidar com ferramentas):
