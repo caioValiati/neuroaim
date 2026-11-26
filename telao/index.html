@@ -3,74 +3,286 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NeuroAim · Telão</title>
+  <title>NeuroAim · Ranking</title>
+  <link rel="icon" type="image/png" href="marca/simbolo.png" />
   <style>
-    :root { --bg: #0b0f17; --painel: #111827; --borda: #24314a; --texto: #e8eefc; --fraco: #8ea0bf; --acento: #00e5a0; --ouro: #ffcf4a; }
-    * { box-sizing: border-box; }
-    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--texto); font-family: "Segoe UI", system-ui, sans-serif; padding: 32px; }
-    header { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 24px; }
-    h1 { margin: 0; font-size: 42px; letter-spacing: .06em; }
-    h1 span { color: var(--acento); }
-    #conexao { color: var(--fraco); font-size: 14px; }
-    main { display: grid; grid-template-columns: 1.4fr 1fr; gap: 24px; }
-    section { background: var(--painel); border: 1px solid var(--borda); border-radius: 16px; padding: 20px 24px; }
-    h2 { margin: 0 0 12px; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: var(--fraco); }
-    table { width: 100%; border-collapse: collapse; font-size: 22px; font-variant-numeric: tabular-nums; }
-    td { padding: 10px 6px; border-bottom: 1px solid var(--borda); }
-    td.pos { width: 56px; color: var(--fraco); font-weight: 700; }
-    td.score { text-align: right; font-weight: 800; color: var(--acento); }
-    td.det { text-align: right; color: var(--fraco); font-size: 15px; width: 160px; }
-    tr.top1 td.pos { color: var(--ouro); }
-    tr.novo { animation: brilho 2.5s ease-out; }
-    @keyframes brilho { from { background: rgba(0, 229, 160, .25); } to { background: transparent; } }
-    .vazio { color: var(--fraco); font-size: 18px; }
-    #ao-vivo { font-size: 20px; line-height: 1.6; }
-    #ao-vivo b { color: var(--acento); }
-    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    /* Telão do ranking (TV do estande, lido de longe). Estrutura em grade, cantos retos, uma cor por significado:
+       verde = pontos/ação, ciano = fase em andamento, dourado/prata/bronze = pódio, âmbar = aviso. */
+    :root {
+      --bg: #0b0e12; --painel: #12161c; --painel2: #171c23; --linha: #262c35; --linha2: #313945;
+      --texto: #eef1f5; --fraco: #8a94a3; --acento: #00e5a0; --alvo: #18cfff; --ouro: #f5c542; --prata: #c4ccd6; --bronze: #d08a52;
+      --amarelo: #e2b443; --vermelho: #ff4b4b;
+      --mono: "Cascadia Mono", Consolas, "SF Mono", ui-monospace, monospace;
+      --u: clamp(12px, 0.9vw, 20px);      /* unidade de tamanho: cresce com a TV */
+    }
+    * { box-sizing: border-box; border-radius: 0; }
+    html, body { margin: 0; height: 100%; }
+    body { background: var(--bg); color: var(--texto); font-family: "Segoe UI", system-ui, sans-serif; font-size: var(--u);
+           display: grid; grid-template-rows: auto 1fr auto; height: 100vh; overflow: hidden; }
+
+    /* Barra do topo */
+    .topo { display: flex; align-items: center; gap: calc(var(--u) * 1.6);
+             padding: calc(var(--u) * 1) calc(var(--u) * 1.6); border-bottom: 1px solid var(--linha); background: var(--painel); }
+    .logo { width: calc(var(--u) * 14.8); height: auto; aspect-ratio: 960 / 273; display: block; flex: none; }
+    .titulo { flex: 1; min-width: 0; border-left: 1px solid var(--linha2); padding-left: calc(var(--u) * 1.6); }
+    .eyebrow { display: block; font-size: calc(var(--u) * .8); font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: var(--acento); }
+    h1 { margin: 0; font-size: calc(var(--u) * 2); font-weight: 800; letter-spacing: .01em; }
+    .estado { display: flex; align-items: center; gap: 10px; font-size: calc(var(--u) * .9); color: var(--fraco); white-space: nowrap; flex: none;
+              border: 1px solid var(--linha2); padding: 8px 14px; }
+    .quad { width: 10px; height: 10px; background: var(--fraco); flex: none; }
+    .estado.vivo { color: var(--texto); } .estado.vivo .quad { background: var(--vermelho); animation: piscar 1.2s infinite; }
+    @keyframes piscar { 50% { opacity: .25; } }
+
+    /* Grade principal: ranking (2/3) e coluna de contexto (1/3) */
+    main { display: grid; grid-template-columns: 2fr 1fr; gap: 1px; background: var(--linha); min-height: 0; }
+    .painel { background: var(--bg); display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+    .painel-cab { display: flex; align-items: center; gap: 12px; padding: calc(var(--u) * .8) calc(var(--u) * 1.6);
+                  border-bottom: 1px solid var(--linha); background: var(--painel); }
+    .num { font: 700 calc(var(--u) * .8) var(--mono); color: var(--bg); background: var(--fraco); padding: 2px 6px; }
+    .painel-cab h2 { margin: 0; font-size: calc(var(--u) * .9); letter-spacing: .18em; text-transform: uppercase; }
+    .meta { margin-left: auto; font-size: calc(var(--u) * .8); color: var(--fraco); }
+    .corpo { padding: calc(var(--u) * 1.2) calc(var(--u) * 1.6); display: flex; flex-direction: column; gap: calc(var(--u) * 1); min-height: 0; }
+    .coluna { display: grid; grid-template-rows: auto auto 1fr; gap: 1px; background: var(--linha); min-height: 0; }
+
+    /* Pódio: 3 blocos lado a lado, o 1º no meio e mais alto */
+    .podio { display: grid; grid-template-columns: 1fr 1.18fr 1fr; gap: 1px; background: var(--linha); align-items: end; border: 1px solid var(--linha); }
+    .degrau { background: var(--painel); padding: calc(var(--u) * 1) calc(var(--u) * 1.2); display: grid; gap: 4px; border-top: 4px solid var(--cor);
+              min-height: calc(var(--u) * 10); align-content: end; position: relative; }
+    .degrau.p1 { --cor: var(--ouro); min-height: calc(var(--u) * 12.5); background: var(--painel2); }
+    .degrau.p2 { --cor: var(--prata); }
+    .degrau.p3 { --cor: var(--bronze); }
+    .degrau .pos { position: absolute; top: calc(var(--u) * .7); right: calc(var(--u) * 1); font: 800 calc(var(--u) * 2.4) var(--mono); color: var(--cor); opacity: .9; line-height: 1; }
+    .degrau .nome { font-size: calc(var(--u) * 1.55); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: calc(var(--u) * 3); }
+    .degrau.p1 .nome { font-size: calc(var(--u) * 1.9); }
+    .degrau .pts { font: 800 calc(var(--u) * 2.2) var(--mono); color: var(--acento); line-height: 1.05; font-variant-numeric: tabular-nums; }
+    .degrau.p1 .pts { font-size: calc(var(--u) * 2.8); }
+    .degrau .det { font-size: calc(var(--u) * .78); color: var(--fraco); font-family: var(--mono); }
+    .degrau.vazio-podio .nome, .degrau.vazio-podio .pts { color: var(--linha2); }
+
+    /* Tabela do 4º ao 10º */
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th { text-align: left; font-size: calc(var(--u) * .72); font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--fraco);
+         padding: 6px 10px; border-bottom: 1px solid var(--linha2); white-space: nowrap; }
+    td { padding: calc(var(--u) * .55) 10px; border-bottom: 1px solid var(--linha); font-size: calc(var(--u) * 1.2); }
+    th.n, td.n { text-align: right; }
+    td.pos { width: 4ch; color: var(--fraco); font: 700 calc(var(--u) * 1.1) var(--mono); }
+    td.nome { font-weight: 700; }
+    td.fase { color: var(--fraco); font-family: var(--mono); font-size: calc(var(--u) * 1); width: 9ch; }
+    td.pts { font: 800 calc(var(--u) * 1.3) var(--mono); color: var(--acento); width: 9ch; }
+    tr.novo td { animation: entrou 3s ease-out; }
+    tr.livre td { color: var(--linha2); font-weight: 400; }
+    @keyframes entrou { from { background: rgba(0, 229, 160, .22); } to { background: transparent; } }
+    .degrau.novo { animation: entrou 3s ease-out; }
+    .valid { display: inline-block; margin-left: 8px; font-size: calc(var(--u) * .65); font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+             color: var(--acento); border: 1px solid var(--acento); padding: 1px 5px; vertical-align: middle; }
+    .vazio { color: var(--fraco); font-size: calc(var(--u) * 1.1); margin: 0; }
+
+    /* Agora no estande */
+    .tag-vivo { margin-left: auto; font-size: calc(var(--u) * .7); font-weight: 800; letter-spacing: .16em; color: var(--bg); background: var(--vermelho); padding: 3px 8px; }
+    .tag-vivo.parado { background: var(--linha2); color: var(--fraco); }
+    .jogador { font-size: calc(var(--u) * 2); font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .modo { font-size: calc(var(--u) * .85); color: var(--fraco); text-transform: uppercase; letter-spacing: .12em; }
+    .passos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--linha); border: 1px solid var(--linha); }
+    .passo { background: var(--painel); padding: 8px 10px; display: grid; gap: 2px; border-top: 3px solid var(--linha2); }
+    .passo b { font-size: calc(var(--u) * .95); }
+    .passo span { font-size: calc(var(--u) * .7); color: var(--fraco); font-family: var(--mono); }
+    .passo.feita { border-top-color: var(--acento); } .passo.feita b { color: var(--acento); }
+    .passo.atual { border-top-color: var(--alvo); background: var(--painel2); } .passo.atual b { color: var(--alvo); }
+    .relogio { height: 4px; background: var(--linha); } .relogio i { display: block; height: 100%; width: 0; background: var(--alvo); }
+    .numeros { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--linha); border: 1px solid var(--linha); }
+    .numeros div { background: var(--painel); padding: 8px 12px; }
+    .numeros span { display: block; font-size: calc(var(--u) * .7); letter-spacing: .14em; text-transform: uppercase; color: var(--fraco); }
+    .numeros b { font: 700 calc(var(--u) * 1.5) var(--mono); }
+
+    /* Último resultado: barras por fase */
+    .total { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+    .total b { font: 800 calc(var(--u) * 2.4) var(--mono); color: var(--acento); }
+    .barras { display: grid; gap: 6px; }
+    .barra { display: grid; grid-template-columns: 9ch 1fr 7ch; align-items: center; gap: 10px; font-size: calc(var(--u) * .85); }
+    .barra .trilho { height: calc(var(--u) * .8); background: var(--painel2); border: 1px solid var(--linha); }
+    .barra .cheio { height: 100%; background: var(--alvo); transition: width .8s; }
+    .barra .v { text-align: right; font-family: var(--mono); }
+
+    /* Como funciona (para quem está na fila) */
+    .regras { display: grid; gap: 1px; background: var(--linha); border: 1px solid var(--linha); }
+    .regra { background: var(--painel); display: grid; grid-template-columns: calc(var(--u) * 2.2) 1fr; gap: 12px; align-items: center; padding: 10px 12px; }
+    .regra .idx { display: grid; place-items: center; height: calc(var(--u) * 2.2); font: 800 calc(var(--u) * 1.1) var(--mono); color: var(--bg); background: var(--alvo); }
+    .regra b { display: block; font-size: calc(var(--u) * 1); }
+    .regra small { color: var(--fraco); font-size: calc(var(--u) * .78); }
+    .regra .ref { font-size: calc(var(--u) * .7); color: var(--fraco); border: 1px solid var(--linha2); padding: 0 5px; margin-left: 6px; font-weight: 500; }
+
+    /* Faixa do rodapé */
+    .faixa { display: flex; gap: calc(var(--u) * 2); justify-content: center; flex-wrap: wrap; padding: calc(var(--u) * .7) calc(var(--u) * 1.6);
+             border-top: 1px solid var(--linha); background: var(--painel); font-size: calc(var(--u) * .85); color: var(--fraco); }
+    .faixa span::before { content: "■"; color: var(--acento); margin-right: 8px; font-size: .7em; vertical-align: 2px; }
+
+    @media (max-width: 1000px) { body { height: auto; min-height: 100vh; overflow: auto; } main { grid-template-columns: 1fr; } .logo { width: 170px; } }
   </style>
 </head>
 <body>
-  <header><h1>NEURO<span>//</span>AIM · Ranking</h1><span id="conexao">conectando…</span></header>
+  <header class="topo">
+    <img class="logo" src="marca/logo-neuroaim.webp" width="960" height="273" alt="NeuroAim" />
+    <div class="titulo"><span class="eyebrow">Ranking ao vivo</span><h1>Ranqueada em 3 fases</h1></div>
+    <div class="estado" id="estado"><span class="quad"></span><span id="conexao">conectando…</span></div>
+  </header>
+
   <main>
-    <section><h2>Top 10 · ranqueada</h2><table id="ranking"><tbody></tbody></table><p class="vazio" id="vazio">Ninguém jogou ainda. Seja o primeiro!</p></section>
-    <section><h2>Agora no estande</h2><div id="ao-vivo" class="vazio">Aguardando partida…</div></section>
+    <section class="painel">
+      <div class="painel-cab"><span class="num">01</span><h2>Top 10</h2><span class="meta" id="meta">pontuação = soma das 3 fases</span></div>
+      <div class="corpo">
+        <div class="podio" id="podio"></div>
+        <table id="ranking">
+          <thead><tr><th>#</th><th>Jogador</th><th class="n">Grade</th><th class="n">Ida e volta</th><th class="n">Rastreio</th><th class="n">Precisão</th><th class="n">Pontos</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="vazio" id="vazio">Ninguém jogou ainda. Seja o primeiro do ranking!</p>
+      </div>
+    </section>
+
+    <aside class="coluna">
+      <section class="painel">
+        <div class="painel-cab"><span class="num">02</span><h2>Agora no estande</h2><span class="tag-vivo parado" id="tag-vivo">PARADO</span></div>
+        <div class="corpo" id="ao-vivo">
+          <div><div class="jogador" id="v-nome">Aguardando jogador</div><div class="modo" id="v-modo">o próximo da fila começa em instantes</div></div>
+          <div class="passos" id="v-passos"></div>
+          <div class="relogio"><i id="v-relogio"></i></div>
+          <div class="numeros"><div><span>Acertos / tiros</span><b id="v-acertos">—</b></div><div><span>Tempo de jogo</span><b id="v-tempo">—</b></div></div>
+        </div>
+      </section>
+
+      <section class="painel">
+        <div class="painel-cab"><span class="num">03</span><h2>Último resultado</h2></div>
+        <div class="corpo" id="ultimo"><p class="vazio">Aparece aqui quando alguém terminar.</p></div>
+      </section>
+
+      <section class="painel">
+        <div class="painel-cab"><span class="num">04</span><h2>Como funciona</h2></div>
+        <div class="corpo">
+          <div class="regras">
+            <div class="regra"><span class="idx">1</span><div><b>Grade <span class="ref">estilo Gridshot · Sixshot</span></b><small>3 esferas paradas · 100 × acertos × precisão</small></div></div>
+            <div class="regra"><span class="idx">2</span><div><b>Ida e volta <span class="ref">estilo Spidershot</span></b><small>Centro e borda · 150 × acertos × precisão</small></div></div>
+            <div class="regra"><span class="idx">3</span><div><b>Rastreio <span class="ref">estilo Strafetrack</span></b><small>Siga o alvo · 5000 × % do tempo na mira</small></div></div>
+          </div>
+        </div>
+      </section>
+    </aside>
   </main>
+
+  <footer class="faixa">
+    <span>20 s por fase · só o mouse</span><span>1 tentativa por pessoa</span><span>Desempate: menor reação</span><span>Resultados validados pela equipe</span>
+  </footer>
+
   <script>
     // Funciona servido pelo backend (http://localhost:8000/telao/) ou aberto direto do arquivo.
     // Outro endereço do backend: telao/index.html?api=http://192.168.0.10:8000
     const api = new URLSearchParams(location.search).get('api')
       || (location.protocol.startsWith('http') ? location.origin : 'http://localhost:8000');
     const wsUrl = api.replace(/^http/, 'ws') + '/ws/telao';
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const pct = (v) => v == null ? '—' : Math.round(v * 100) + '%';
+    const NOMES = { grade: 'Grade', aranha: 'Ida e volta', rastreio: 'Rastreio', refem: 'Refém' };
+    const FASES = ['grade', 'aranha', 'rastreio'];
     let anteriores = new Set();
-    function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+    // ------------------------------------------------ ranking
     function ranking(top) {
-      document.getElementById('vazio').style.display = top.length ? 'none' : 'block';
-      const atuais = new Set(top.map(l => l.session_id));
-      document.querySelector('#ranking tbody').innerHTML = top.map(l => `
-        <tr class="${l.pos === 1 ? 'top1' : ''} ${anteriores.size && !anteriores.has(l.session_id) ? 'novo' : ''}">
-          <td class="pos">${l.pos}º</td><td>${esc(l.apelido)}</td>
-          <td class="det">${Math.round((l.precisao || 0) * 100)}% · ${l.reacao_ms ? Math.round(l.reacao_ms) + ' ms' : '—'}</td>
-          <td class="score">${l.score}</td></tr>`).join('');
-      anteriores = atuais;
+      $('vazio').style.display = top.length ? 'none' : 'block';
+      $('meta').textContent = top.length ? `${top.length} no top · pontuação = soma das 3 fases` : 'pontuação = soma das 3 fases';
+      const novo = (l) => anteriores.size && !anteriores.has(l.session_id) ? 'novo' : '';
+      const valid = (l) => l.status === 'validada' ? '<span class="valid">validado</span>' : '';
+      const fases = (l) => FASES.map(c => l.fases?.[c] ?? '—');
+      // pódio na ordem 2º, 1º, 3º
+      $('podio').innerHTML = [1, 0, 2].map(i => {
+        const l = top[i], cls = `p${i + 1}`;
+        if (!l) return `<div class="degrau ${cls} vazio-podio"><span class="pos">${i + 1}º</span><span class="nome">—</span><span class="pts">—</span><span class="det">vaga aberta</span></div>`;
+        const [g, a, r] = fases(l);
+        return `<div class="degrau ${cls} ${novo(l)}"><span class="pos">${i + 1}º</span><span class="nome">${esc(l.apelido)}${valid(l)}</span>
+          <span class="pts">${l.score}</span><span class="det">G ${g} · I ${a} · R ${r} · ${pct(l.precisao)}</span></div>`;
+      }).join('');
+      // 4º ao 10º: sempre as 7 linhas (a TV mantém a estrutura; vaga livre fica apagada)
+      document.querySelector('#ranking tbody').innerHTML = [3, 4, 5, 6, 7, 8, 9].map(i => {
+        const l = top[i];
+        if (!l) return `<tr class="livre"><td class="pos">${i + 1}º</td><td class="nome">vaga aberta</td><td class="fase n">—</td><td class="fase n">—</td><td class="fase n">—</td><td class="fase n">—</td><td class="pts n">—</td></tr>`;
+        const [g, a, r] = fases(l);
+        return `<tr class="${novo(l)}"><td class="pos">${l.pos}º</td><td class="nome">${esc(l.apelido)}${valid(l)}</td>
+          <td class="fase n">${g}</td><td class="fase n">${a}</td><td class="fase n">${r}</td><td class="fase n">${pct(l.precisao)}</td><td class="pts n">${l.score}</td></tr>`;
+      }).join('');
+      anteriores = new Set(top.map(l => l.session_id));
     }
+
+    // ------------------------------------------------ agora no estande
+    const vivo = { sid: null, fases: FASES, indice: -1, iniFase: 0, durFase: 20, inicio: 0, rodando: false };
+    function passos() {
+      $('v-passos').innerHTML = vivo.fases.map((c, i) => {
+        const cls = i < vivo.indice ? 'feita' : i === vivo.indice ? 'atual' : '';
+        const sub = i < vivo.indice ? 'concluída' : i === vivo.indice ? 'jogando' : 'a seguir';
+        return `<div class="passo ${cls}"><b>${esc(NOMES[c] || c)}</b><span>${sub}</span></div>`;
+      }).join('');
+    }
+    function ocioso() {
+      vivo.rodando = false;
+      $('tag-vivo').textContent = 'PARADO'; $('tag-vivo').classList.add('parado');
+      $('estado').classList.remove('vivo');
+    }
+    function inicioSessao(m) {
+      Object.assign(vivo, { sid: m.session_id, fases: (m.fases || []).map(f => f.cenario), indice: -1, inicio: performance.now(), rodando: true });
+      if (!vivo.fases.length) vivo.fases = FASES;
+      $('v-nome').textContent = m.apelido || (m.bot ? 'Aimbot YOLO' : 'Treino livre');
+      $('v-modo').textContent = m.bot ? 'demonstração do anti-cheat · não entra no ranking' : m.ranqueado ? 'ranqueada · vale prêmio' : 'treino · não entra no ranking';
+      $('v-acertos').textContent = '0 / 0';
+      $('tag-vivo').textContent = 'AO VIVO'; $('tag-vivo').classList.remove('parado');
+      $('estado').classList.add('vivo');
+      passos();
+    }
+    function relogio() {
+      if (vivo.rodando) {
+        $('v-tempo').textContent = Math.floor((performance.now() - vivo.inicio) / 1000) + ' s';
+        const f = vivo.indice >= 0 ? Math.min(1, (performance.now() - vivo.iniFase) / (vivo.durFase * 1000)) : 0;
+        $('v-relogio').style.width = (f * 100).toFixed(1) + '%';
+      }
+      requestAnimationFrame(relogio);
+    }
+
+    // ------------------------------------------------ último resultado
+    function ultimoResultado(m) {
+      const f = m.stats?.fases || {};
+      const pares = Object.entries(f).map(([c, s]) => [NOMES[c] || c, s.score ?? 0]);
+      const max = Math.max(1, ...pares.map(p => p[1]));
+      $('ultimo').innerHTML = `<div class="total"><div><div class="jogador">${esc(m.apelido || (m.bot ? 'Aimbot YOLO' : 'Treino livre'))}</div>
+          <div class="modo">precisão ${pct(m.stats?.precisao)}${f.rastreio ? ' · ' + pct(f.rastreio.fracao_no_alvo) + ' na mira' : ''}</div></div><b>${m.score}</b></div>
+        <div class="barras">${pares.map(([n, v]) => `<div class="barra"><span>${esc(n)}</span><div class="trilho"><div class="cheio" style="width:${(v / max * 100).toFixed(1)}%"></div></div><span class="v">${v}</span></div>`).join('')}</div>`;
+    }
+
+    // ------------------------------------------------ conexão
     function conectar() {
       const ws = new WebSocket(wsUrl);
-      ws.onopen = () => { document.getElementById('conexao').textContent = 'ao vivo'; };
-      ws.onclose = () => { document.getElementById('conexao').textContent = `sem conexão com ${api}: reconectando…`; setTimeout(conectar, 1500); };
+      ws.onopen = () => { $('conexao').textContent = 'conectado'; };
+      ws.onclose = () => { $('conexao').textContent = 'sem conexão · reconectando…'; ocioso(); setTimeout(conectar, 1500); };
       ws.onmessage = (ev) => {
         const m = JSON.parse(ev.data);
-        const el = document.getElementById('ao-vivo');
-        if (m.tipo === 'ranking') ranking(m.top);
-        else if (m.tipo === 'sessao_ao_vivo') {
-          el.className = '';
-          el.innerHTML = `<b>${esc(m.apelido || 'Treino')}</b> jogando · ${m.acertos}/${m.tiros} acertos · ${(m.t / 1000).toFixed(0)} s`;
-        } else if (m.tipo === 'resultado') {
-          el.className = '';
-          el.innerHTML = `<b>${esc(m.apelido || 'Treino')}</b> terminou com <b>${m.score}</b> pontos · precisão ${Math.round((m.stats.precisao || 0) * 100)}%`;
+        switch (m.tipo) {
+          case 'ranking': ranking(m.top); break;
+          case 'sessao_inicio': inicioSessao(m); break;
+          case 'fase_ao_vivo':
+            if (m.session_id !== vivo.sid) inicioSessao({ session_id: m.session_id, apelido: m.apelido });
+            Object.assign(vivo, { indice: m.indice ?? 0, iniFase: performance.now(), durFase: m.duracao_s || 20 });
+            passos();
+            break;
+          case 'sessao_ao_vivo':
+            if (m.session_id === vivo.sid) $('v-acertos').textContent = `${m.acertos} / ${m.tiros}`;
+            break;
+          case 'resultado':
+            vivo.indice = vivo.fases.length; passos(); ocioso();
+            $('v-modo').textContent = `terminou com ${m.score} pontos`;
+            ultimoResultado(m);
+            break;
         }
       };
     }
+    passos();
     conectar();
+    relogio();
   </script>
 </body>
 </html>
