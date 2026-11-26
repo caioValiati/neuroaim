@@ -7,7 +7,7 @@ import type { Partida } from './partida';
 /**
  * Bot de visão: só enxerga a IMAGEM do jogo. A cada quadro capturado, o YOLO (ONNX, no navegador)
  * detecta inimigos e reféns; o bot gira a câmera pelo controle virtual até o inimigo mais próximo
- * do centro e atira. Ele nunca lê a posição dos alvos na memória do jogo.
+ * do centro e atira (no rastreio, só acompanha). Ele nunca lê a posição dos alvos na memória do jogo.
  */
 export interface Deteccao { classe: 'inimigo' | 'refem'; conf: number; x1: number; y1: number; x2: number; y2: number }
 
@@ -57,7 +57,7 @@ export class BotVisao {
 
   /** Chamado logo após o render do quadro (o buffer WebGL ainda é válido nesta tarefa). */
   aposRender(): void {
-    if (!this.ativo || !this.sessao || this.ocupado || !this.partida.ativa) return;
+    if (!this.ativo || !this.sessao || this.ocupado || !this.partida.emFase) return;
     const ctx = this.buffer.getContext('2d', { willReadFrequently: true })!;
     ctx.drawImage(this.canvasJogo, 0, 0, this.lado, this.lado);   // letterbox não é preciso: o YOLO foi treinado com quadros quadrados redimensionados
     const pixels = ctx.getImageData(0, 0, this.lado, this.lado).data;
@@ -78,7 +78,7 @@ export class BotVisao {
     const out = saida[this.sessao!.outputNames[0]];
     this.ultimas = decodificar(out.data as Float32Array, out.dims as number[], this.lado, this.canvasJogo.clientWidth, this.canvasJogo.clientHeight);
     this.desenhar();
-    if (this.ativo && this.partida.ativa) this.agir();
+    if (this.ativo && this.partida.emFase) this.agir();
   }
 
   /** Gira a mira até o inimigo mais próximo do centro e atira quando estiver dentro da caixa. */
@@ -96,8 +96,13 @@ export class BotVisao {
     const dirDireita = Math.atan(((tx - cx) / (w / 2)) * tanH) / DEG;   // graus para a direita
     const dirCima = Math.atan(((cy - ty) / (h / 2)) * tanV) / DEG;       // graus para cima
     const k = JOGO.grausPorContagem * this.mira.sens;
-    // a caixa do drone inclui rotores e antena; a área de acerto é o corpo (~25% da largura, ~35% da altura)
-    const dentro = Math.abs(tx - cx) < (alvo.x2 - alvo.x1) * 0.18 && Math.abs(ty - cy) < (alvo.y2 - alvo.y1) * 0.25;
+    // a caixa é a própria esfera: atira quando a mira está no miolo (30% do raio para cada lado)
+    const dentro = Math.abs(tx - cx) < (alvo.x2 - alvo.x1) * 0.3 && Math.abs(ty - cy) < (alvo.y2 - alvo.y1) * 0.3;
+    // no rastreio não há tiro: o bot só acompanha o alvo (mira no centro da caixa)
+    if (dentro && this.partida.cenarioAtual === 'rastreio') {
+      this.mira.girar(dirDireita * 0.8 / k, -dirCima * 0.8 / k);
+      return;
+    }
     if (dentro) {
       this.tiros++;
       this.partida.atirar();

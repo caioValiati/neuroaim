@@ -12,7 +12,7 @@ from functools import lru_cache
 import numpy as np
 
 from . import config
-from .stats import FEATURES_RANK, janelas_anticheat, mapa_calor, vetor_rank
+from .stats import FEATURES_RANK, janelas_anticheat, mapa_calor, stats_flick, vetor_rank
 
 log = logging.getLogger("neuroaim.analises")
 RANKS = ["Prata", "Ouro", "Diamante", "Imortal", "Global"]
@@ -49,6 +49,7 @@ def _anticheat(eventos: list[dict]) -> dict | None:
 
 def _rank(stats: dict) -> dict | None:
     s = _sessao("rank")
+    stats = stats_flick(stats)          # métricas da fase de flick (o MLP foi treinado com flicks)
     if s is None or not stats.get("tiros"):
         return None
     vetor = vetor_rank(stats)
@@ -81,9 +82,12 @@ def aquecer() -> None:
             log.exception("falha ao carregar o modelo %s", nome)
 
 
-def analisar(eventos: list[dict], stats: dict) -> dict:
+def analisar(eventos: list[dict], stats: dict, eventos_flick: list[dict] | None = None) -> dict:
+    """Anti-cheat: todos os tiros. Rank e mapa de calor: só a fase de flick (`eventos_flick`), a mais parecida
+    com o que os modelos viram no treino. Rastreio não tem tiro: fica só nas estatísticas e no coach."""
+    flick = eventos if eventos_flick is None else eventos_flick
     out = {"rank": None, "anticheat": None, "mira": None, "coach": None}
-    for chave, fn in (("anticheat", lambda: _anticheat(eventos)), ("rank", lambda: _rank(stats)), ("mira", lambda: _mira(eventos))):
+    for chave, fn in (("anticheat", lambda: _anticheat(eventos)), ("rank", lambda: _rank(stats)), ("mira", lambda: _mira(flick))):
         inicio = time.perf_counter()
         try:
             out[chave] = fn()

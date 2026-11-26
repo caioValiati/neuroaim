@@ -149,7 +149,7 @@ def validar_sessao(sid: str, status: str, motivo: str | None) -> dict | None:
 def ranking(limite: int = 10, com_contato: bool = False) -> list[dict]:
     campos = "p.apelido, s.id AS session_id, s.score, s.reacao_media_ms, s.stats_json, s.validacao"
     if com_contato:
-        campos += ", p.nome, p.contato"
+        campos += ", p.nome, p.contato, s.analises_json"
     with connect() as c:
         rows = c.execute(
             f"""SELECT {campos} FROM sessions s JOIN players p ON p.id = s.player_id
@@ -168,12 +168,24 @@ def ranking(limite: int = 10, com_contato: bool = False) -> list[dict]:
             "precisao": stats.get("precisao"),
             "reacao_ms": r["reacao_media_ms"],
             "status": r["validacao"],
+            "fases": {c: f.get("score") for c, f in (stats.get("fases") or {}).items()},   # pontos de cada fase
         }
         if com_contato:
             item["nome"] = r["nome"]
             item["contato"] = r["contato"]
+            item["auditoria"] = _resumo_auditoria((json.loads(r["analises_json"] or "{}") or {}).get("auditoria"))
         out.append(item)
     return out
+
+
+def _resumo_auditoria(a: dict | None) -> str:
+    """Uma palavra para a planilha da equipe: 'ok', 'divergente (...)' ou 'sem auditoria'."""
+    if not a or not a.get("aplicada"):
+        return "erro: revisar" if a and a.get("erro") else "sem auditoria"
+    if not a.get("divergente"):
+        return "ok"
+    return (f"divergente: {a.get('acertos_cliente')} acertos ditos pelo jogo, {a.get('acertos_validos')} conferidos, "
+            f"{a.get('n_rejeitados', 0)} tiros recusados")
 
 
 def coach_usos() -> list[dict]:

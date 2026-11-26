@@ -4,109 +4,132 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeuroAim · Bastidores</title>
+  <link rel="icon" type="image/png" href="marca/simbolo.png" />
   <style>
+    /* Telão de bastidores: o caminho dos dados da esquerda para a direita (entrada → modelos → agente → custo).
+       Estrutura em grade com divisórias de 1 px e cantos retos; painéis numerados na ordem da leitura. */
     :root {
-      --bg: #0b0f17; --painel: #111827; --painel2: #0d1422; --borda: #24314a; --texto: #e8eefc; --fraco: #8ea0bf;
-      --acento: #00e5a0; --vermelho: #ff4b4b; --azul: #3aa0ff; --amarelo: #ffcf4a; --laranja: #ff8a3d;
+      --bg: #0b0e12; --painel: #12161c; --painel2: #0f1318; --linha: #262c35; --linha2: #313945; --texto: #eef1f5; --fraco: #8a94a3;
+      --acento: #00e5a0; --alvo: #18cfff; --vermelho: #ff4b4b; --azul: #3aa0ff; --amarelo: #f5c542; --laranja: #ff8a3d;
+      --mono: "Cascadia Mono", Consolas, "SF Mono", ui-monospace, monospace;
     }
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; border-radius: 0; }
     html, body { margin: 0; height: 100%; }
-    body { background: var(--bg); color: var(--texto); font-family: "Segoe UI", system-ui, sans-serif; font-size: 16px;
-           display: flex; flex-direction: column; padding: 18px 22px; gap: 14px; min-height: 100vh; }
-    header { display: flex; align-items: center; gap: 18px; }
-    h1 { margin: 0; font-size: 30px; letter-spacing: .06em; white-space: nowrap; }
-    h1 span { color: var(--acento); }
-    #status { flex: 1; display: flex; align-items: center; gap: 10px; font-size: 18px; color: var(--fraco); min-width: 0; }
+    body { background: var(--bg); color: var(--texto); font-family: "Segoe UI", system-ui, sans-serif; font-size: 15px;
+           display: grid; grid-template-rows: auto auto 1fr auto; height: 100vh; overflow: hidden; }
+
+    /* Topo: marca, título, partida atual e conexão */
+    .topo { display: flex; align-items: center; gap: 18px; padding: 10px 18px; background: var(--painel); border-bottom: 1px solid var(--linha); }
+    .logo { width: 180px; height: auto; aspect-ratio: 960 / 273; flex: none; display: block; }
+    .titulo { flex: none; border-left: 1px solid var(--linha2); padding-left: 18px; }
+    .eyebrow { display: block; font-size: 11px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase; color: var(--acento); }
+    h1 { margin: 0; font-size: 22px; font-weight: 800; }
+    #status { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--fraco);
+              border: 1px solid var(--linha2); padding: 8px 12px; background: var(--painel2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #status b { color: var(--texto); }
-    .ponto { width: 11px; height: 11px; border-radius: 50%; background: var(--fraco); flex: none; }
+    .ponto { width: 10px; height: 10px; background: var(--fraco); flex: none; }
     .ponto.vivo { background: var(--vermelho); animation: pulso 1s infinite; }
     .ponto.pronto { background: var(--acento); }
     @keyframes pulso { 50% { opacity: .3; } }
-    #conexao { color: var(--fraco); font-size: 13px; white-space: nowrap; }
-    a.link { color: var(--fraco); font-size: 13px; }
+    .links { display: flex; gap: 1px; background: var(--linha2); border: 1px solid var(--linha2); flex: none; }
+    .links a, .links span { background: var(--painel); color: var(--fraco); font-size: 12px; padding: 7px 10px; text-decoration: none; white-space: nowrap; }
+    .links a:hover { color: var(--texto); }
 
-    main { flex: 1; display: grid; grid-template-columns: 1.25fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 14px; min-height: 0; }
-    section { background: var(--painel); border: 1px solid var(--borda); border-radius: 14px; padding: 14px 16px;
-              display: flex; flex-direction: column; gap: 10px; min-height: 0; min-width: 0; overflow: hidden; }
+    /* Fluxo: em que etapa a partida está (lido de longe pelo público) */
+    #fluxo { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--linha); border-bottom: 1px solid var(--linha); margin: 0; padding: 0; list-style: none; }
+    #fluxo li { background: var(--bg); padding: 7px 18px; display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--fraco); border-top: 3px solid transparent; }
+    #fluxo li b { font: 700 12px var(--mono); color: var(--bg); background: var(--linha2); padding: 1px 6px; }
+    #fluxo li.feito { color: var(--texto); border-top-color: var(--acento); }
+    #fluxo li.feito b { background: var(--acento); }
+    #fluxo li.agora { color: var(--texto); border-top-color: var(--alvo); background: var(--painel); }
+    #fluxo li.agora b { background: var(--alvo); }
+
+    /* Grade dos painéis */
+    main { display: grid; grid-template-columns: 1.25fr 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 1px; background: var(--linha); min-height: 0; }
+    section { background: var(--bg); display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
     #p-mira { grid-row: 1 / 3; }
-    .cab { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-    h2 { margin: 0; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: var(--fraco); }
-    .modelo { font-size: 12px; color: var(--fraco); background: var(--painel2); border: 1px solid var(--borda);
-              border-radius: 999px; padding: 3px 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .cab { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--painel); border-bottom: 1px solid var(--linha); min-height: 38px; }
+    .num { font: 700 12px var(--mono); color: var(--bg); background: var(--fraco); padding: 1px 6px; flex: none; }
+    h2 { margin: 0; font-size: 13px; letter-spacing: .16em; text-transform: uppercase; white-space: nowrap; }
+    .modelo { margin-left: auto; font-size: 12px; color: var(--fraco); border: 1px solid var(--linha2); padding: 2px 8px; white-space: nowrap;
+              font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
     .modelo b { color: var(--acento); font-weight: 600; }
-    .grande { font-size: 40px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-    .legenda { font-size: 13px; color: var(--fraco); line-height: 1.4; }
-    .vazio { color: var(--fraco); font-size: 15px; margin: auto; text-align: center; }
+    .corpo { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
+    .grande { font: 800 40px var(--mono); line-height: 1; font-variant-numeric: tabular-nums; }
+    .legenda { font-size: 12.5px; color: var(--fraco); line-height: 1.4; }
+    .vazio { color: var(--fraco); font-size: 14px; margin: auto; text-align: center; }
     canvas { display: block; width: 100%; min-height: 0; }
     .linha { display: flex; gap: 14px; align-items: center; }
 
-    #cv-mira { flex: 1; border-radius: 10px; background: var(--painel2); }
-    #cv-vel { height: 90px; flex: none; border-radius: 10px; background: var(--painel2); }
-    .contadores { display: flex; gap: 10px; }
-    .contadores div { flex: 1; background: var(--painel2); border: 1px solid var(--borda); border-radius: 10px; padding: 8px 12px; }
-    .contadores span { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--fraco); }
-    .contadores b { font-size: 24px; font-variant-numeric: tabular-nums; }
+    #cv-mira { flex: 1; background: var(--painel2); border: 1px solid var(--linha); }
+    #cv-vel { height: 90px; flex: none; background: var(--painel2); border: 1px solid var(--linha); }
+    .contadores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; background: var(--linha); border: 1px solid var(--linha); }
+    .contadores div { background: var(--painel); padding: 8px 12px; }
+    .contadores span { display: block; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--fraco); }
+    .contadores b { font: 700 22px var(--mono); font-variant-numeric: tabular-nums; }
 
-    .barras { display: flex; flex-direction: column; gap: 6px; }
-    .barra { display: grid; grid-template-columns: 120px 1fr 52px; align-items: center; gap: 8px; font-size: 14px; }
-    .barra .trilho { height: 14px; background: var(--painel2); border-radius: 7px; overflow: hidden; }
-    .barra .cheio { height: 100%; background: #33415e; border-radius: 7px; transition: width .6s; }
+    .barras { display: flex; flex-direction: column; gap: 5px; }
+    .barra { display: grid; grid-template-columns: 120px 1fr 52px; align-items: center; gap: 8px; font-size: 13.5px; }
+    .barra .trilho { height: 12px; background: var(--painel2); border: 1px solid var(--linha); }
+    .barra .cheio { height: 100%; background: var(--linha2); transition: width .6s; }
     .barra.top .cheio { background: var(--acento); }
     .barra.top { font-weight: 700; }
-    .barra .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--fraco); }
+    .barra .v { text-align: right; font-family: var(--mono); color: var(--fraco); }
     .barra.top .v { color: var(--texto); }
 
     #ac-tiros { height: 110px; flex: none; }
     #ac-janelas { flex: 1; min-height: 80px; }
     #cnn-corpo { display: flex; gap: 14px; flex: 1; min-height: 0; align-items: center; }
-    #cv-calor { width: min(45%, 230px); height: auto; aspect-ratio: 1; border-radius: 8px; flex: none; image-rendering: pixelated; }
+    #cv-calor { width: min(45%, 230px); height: auto; aspect-ratio: 1; flex: none; image-rendering: pixelated; border: 1px solid var(--linha2); }
     #cnn-corpo .barras { flex: 1; min-width: 0; }
-    #mlp-entrada { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
-    #mlp-entrada div { display: flex; justify-content: space-between; border-bottom: 1px dashed #1e2a40; padding: 2px 0; }
+    #mlp-entrada { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+    #mlp-entrada div { display: flex; justify-content: space-between; border-bottom: 1px solid var(--linha); padding: 3px 0; }
     #mlp-entrada span { color: var(--fraco); }
+    #mlp-entrada b { font-family: var(--mono); font-weight: 600; }
 
-    #coach-passos { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+    #coach-passos { flex: 1; overflow: hidden; display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; }
     .passo { display: grid; grid-template-columns: 22px 1fr; gap: 8px; align-items: start; }
-    .passo .n { width: 22px; height: 22px; border-radius: 50%; background: var(--painel2); border: 1px solid var(--borda);
-                display: grid; place-items: center; font-size: 11px; color: var(--fraco); }
-    .passo code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 13px; color: var(--acento); }
-    .passo .res { display: block; color: var(--fraco); font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px;
+    .passo .n { width: 22px; height: 22px; background: var(--painel); border: 1px solid var(--linha2);
+                display: grid; place-items: center; font: 600 11px var(--mono); color: var(--fraco); }
+    .passo code { font-family: var(--mono); font-size: 12.5px; color: var(--acento); }
+    .passo .res { display: block; color: var(--fraco); font-family: var(--mono); font-size: 11.5px;
                   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .passo.fallback .n { border-color: var(--laranja); color: var(--laranja); }
-    .passo.resposta { background: var(--painel2); border-radius: 10px; padding: 8px 10px; grid-template-columns: 1fr; font-size: 15px; line-height: 1.4; }
-    .selo { font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 10px; }
-    .selo.slm { background: rgba(0, 229, 160, .15); color: var(--acento); }
-    .selo.regras { background: rgba(255, 138, 61, .15); color: var(--laranja); }
-    .pensando { color: var(--fraco); display: flex; align-items: center; gap: 8px; margin: auto; }
-    .pensando::before { content: ""; width: 14px; height: 14px; border: 2px solid var(--borda); border-top-color: var(--acento);
-                        border-radius: 50%; animation: gira .8s linear infinite; }
-    @keyframes gira { to { transform: rotate(360deg); } }
+    .passo.resposta { background: var(--painel); border-left: 3px solid var(--acento); padding: 8px 10px; grid-template-columns: 1fr; font-size: 14.5px; line-height: 1.4; }
+    .selo { font-size: 11px; font-weight: 700; padding: 2px 8px; letter-spacing: .04em; }
+    .selo.slm { background: var(--acento); color: var(--bg); }
+    .selo.regras { background: var(--laranja); color: var(--bg); }
+    .pensando { color: var(--fraco); display: flex; align-items: center; gap: 10px; margin: auto; }
+    .pensando::before { content: ""; width: 12px; height: 12px; background: var(--acento); animation: pulso .9s infinite; }
 
-    footer#tco { display: grid; grid-template-columns: auto repeat(4, 1fr); gap: 14px; align-items: stretch;
-                 background: var(--painel); border: 1px solid var(--borda); border-radius: 14px; padding: 12px 16px; }
-    footer#tco h2 { align-self: center; }
-    .tco-item .rot { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--fraco); }
-    .tco-item b { font-size: 20px; font-variant-numeric: tabular-nums; }
-    .tco-item b.bom { color: var(--acento); }
-    .tco-item small { color: var(--fraco); font-size: 12px; }
-    .tco-item .det { display: block; color: var(--fraco); font-size: 12px; margin-top: 2px; }
+    /* Rodapé: custo do coach em quatro números */
+    footer#tco { display: grid; grid-template-columns: auto repeat(4, 1fr); gap: 1px; background: var(--linha); border-top: 1px solid var(--linha); }
+    footer#tco > * { background: var(--painel); padding: 10px 14px; }
+    footer#tco .cab-tco { display: flex; align-items: center; gap: 10px; }
+    .tco-item .rot { display: block; font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--fraco); }
+    .tco-item b { font: 700 18px var(--mono); font-variant-numeric: tabular-nums; }
+    .tco-item small { color: var(--fraco); font-size: 12px; font-family: "Segoe UI", system-ui, sans-serif; font-weight: 400; }
+    .tco-item .det { display: block; color: var(--fraco); font-size: 11.5px; margin-top: 2px; }
     .tco-item .local { color: var(--acento); }
 
     @media (max-height: 860px) and (min-width: 1101px) {   /* notebook 1366 × 768 */
-      body { padding: 10px 14px; gap: 8px; font-size: 14px; }
-      h1 { font-size: 22px; } #status { font-size: 15px; }
-      main { gap: 8px; } section { padding: 10px 12px; gap: 6px; }
-      h2 { font-size: 12px; } .modelo { font-size: 11px; padding: 2px 8px; }
-      .grande { font-size: 30px; }
+      body { font-size: 13.5px; }
+      .topo { padding: 6px 12px; gap: 12px; } .logo { width: 140px; } h1 { font-size: 17px; } #status { font-size: 14px; padding: 5px 10px; }
+      #fluxo li { padding: 4px 12px; font-size: 12px; }
+      .cab { padding: 5px 10px; min-height: 30px; } h2 { font-size: 11.5px; } .modelo { font-size: 11px; padding: 1px 6px; }
+      .corpo { padding: 8px 10px; gap: 6px; }
+      .grande { font-size: 28px; }
       #p-mira .legenda, #p-cnn .legenda { display: none; }
       #cv-vel { height: 56px; } #ac-tiros { height: 70px; } #ac-janelas { min-height: 60px; }
-      .contadores span { font-size: 10px; } .contadores b { font-size: 17px; } .contadores div { padding: 5px 8px; }
-      #mlp-entrada { font-size: 12px; gap: 0 10px; } #mlp-entrada div { padding: 0; }
-      .barras { gap: 3px; } .barra { font-size: 12px; grid-template-columns: 96px 1fr 44px; } .barra .trilho { height: 10px; }
-      .passo.resposta { font-size: 13px; } #coach-passos { font-size: 13px; }
-      footer#tco { padding: 8px 12px; } .tco-item b { font-size: 16px; } .tco-item .det { font-size: 11px; }
+      .contadores span { font-size: 9.5px; } .contadores b { font-size: 16px; } .contadores div { padding: 5px 8px; }
+      #mlp-entrada { font-size: 11.5px; } #mlp-entrada div { padding: 1px 0; }
+      .barras { gap: 3px; } .barra { font-size: 12px; grid-template-columns: 96px 1fr 44px; } .barra .trilho { height: 9px; }
+      .passo.resposta { font-size: 13px; } #coach-passos { font-size: 12.5px; }
+      footer#tco > * { padding: 6px 10px; } .tco-item b { font-size: 15px; } .tco-item .det { font-size: 10.5px; }
     }
     @media (max-width: 1100px) {
+      body { height: auto; min-height: 100vh; overflow: auto; }
+      .topo { flex-wrap: wrap; } #fluxo { grid-template-columns: 1fr 1fr; }
       main { grid-template-columns: 1fr; grid-template-rows: none; }
       #p-mira { grid-row: auto; min-height: 520px; }
       section { min-height: 320px; }
@@ -115,53 +138,70 @@
   </style>
 </head>
 <body>
-  <header>
-    <h1>NEURO<span>//</span>AIM · Bastidores</h1>
+  <header class="topo">
+    <img class="logo" src="marca/logo-neuroaim.webp" width="960" height="273" alt="NeuroAim" />
+    <div class="titulo"><span class="eyebrow">Bastidores</span><h1>O que cada IA vê</h1></div>
     <div id="status"><span class="ponto" id="status-ponto"></span><span id="status-texto">Aguardando partida…</span></div>
-    <a class="link" id="link-ranking" href="index.html">ranking</a>
-    <span id="conexao">conectando…</span>
+    <div class="links"><a id="link-ranking" href="index.html">Ranking</a><span id="conexao">conectando…</span></div>
   </header>
+
+  <ol id="fluxo" aria-label="Etapas da análise">
+    <li data-etapa="jogo"><b>1</b>Partida ao vivo · mouse vira telemetria</li>
+    <li data-etapa="modelos"><b>2</b>Três redes neurais analisam</li>
+    <li data-etapa="coach"><b>3</b>Agente (SLM) escolhe as ferramentas</li>
+    <li data-etapa="pronto"><b>4</b>Dica e próximo treino</li>
+  </ol>
 
   <main>
     <section id="p-mira">
-      <div class="cab"><h2 id="mira-titulo">O que o backend recebe</h2><span class="modelo" id="mira-modelo">telemetria do mouse · yaw/pitch em graus</span></div>
-      <canvas id="cv-mira"></canvas>
-      <div class="legenda" id="mira-legenda">Cada ponto é uma amostra do mouse. Círculo vermelho: inimigo. Azul: refém. X: tiro.</div>
-      <canvas id="cv-vel"></canvas>
-      <div class="contadores">
-        <div><span>Acertos / tiros</span><b id="c-acertos">—</b></div>
-        <div><span>Amostras do mouse</span><b id="c-amostras">—</b></div>
-        <div><span>Velocidade agora</span><b id="c-vel">—</b></div>
+      <div class="cab"><span class="num">01</span><h2 id="mira-titulo">O que o backend recebe</h2><span class="modelo" id="mira-modelo">telemetria do mouse · yaw/pitch em graus</span></div>
+      <div class="corpo">
+        <canvas id="cv-mira"></canvas>
+        <div class="legenda" id="mira-legenda">Cada ponto é uma amostra do mouse. Círculo ciano: alvo. Azul: refém. X: tiro.</div>
+        <canvas id="cv-vel"></canvas>
+        <div class="contadores">
+          <div><span>Acertos / tiros</span><b id="c-acertos">—</b></div>
+          <div><span>Amostras do mouse</span><b id="c-amostras">—</b></div>
+          <div><span>Velocidade agora</span><b id="c-vel">—</b></div>
+        </div>
       </div>
     </section>
 
     <section id="p-lstm">
-      <div class="cab"><h2>Anti-cheat · LSTM</h2><span class="modelo" id="lstm-modelo">60 passos × 5 features por tiro</span></div>
-      <div class="linha"><div class="grande" id="lstm-p">—</div><div class="legenda" id="lstm-rotulo">Probabilidade média de ser humano em cada tiro. Quem decide é a equipe.</div></div>
-      <canvas id="ac-tiros"></canvas>
-      <canvas id="ac-janelas"></canvas>
+      <div class="cab"><span class="num">02</span><h2>Anti-cheat · LSTM</h2><span class="modelo" id="lstm-modelo">60 passos × 5 features por tiro</span></div>
+      <div class="corpo">
+        <div class="linha"><div class="grande" id="lstm-p">—</div><div class="legenda" id="lstm-rotulo">Probabilidade média de ser humano em cada tiro. Quem decide é a equipe.</div></div>
+        <canvas id="ac-tiros"></canvas>
+        <canvas id="ac-janelas"></canvas>
+      </div>
     </section>
 
     <section id="p-cnn">
-      <div class="cab"><h2>Diagnóstico de mira · CNN</h2><span class="modelo" id="cnn-modelo">YOLO11n-cls · mapa 64 × 64</span></div>
-      <div id="cnn-corpo"><canvas id="cv-calor" width="64" height="64"></canvas><div class="barras" id="cnn-barras"><p class="vazio">Sem partida ainda</p></div></div>
-      <div class="legenda">Onde a mira parou no fim do primeiro movimento de cada flick. Centro = alvo. Direita = passou do alvo; esquerda = não chegou.</div>
+      <div class="cab"><span class="num">03</span><h2>Diagnóstico de mira · CNN</h2><span class="modelo" id="cnn-modelo">YOLO11n-cls · mapa 64 × 64</span></div>
+      <div class="corpo">
+        <div id="cnn-corpo"><canvas id="cv-calor" width="64" height="64"></canvas><div class="barras" id="cnn-barras"><p class="vazio">Sem partida ainda</p></div></div>
+        <div class="legenda">Onde a mira parou no fim do primeiro movimento de cada flick (fase Ida e volta). Centro = alvo. Direita = passou; esquerda = não chegou.</div>
+      </div>
     </section>
 
     <section id="p-mlp">
-      <div class="cab"><h2>Rank estimado · MLP</h2><span class="modelo" id="mlp-modelo">12 → 64 → 32 → 5</span></div>
-      <div id="mlp-entrada"></div>
-      <div class="barras" id="mlp-barras"><p class="vazio">Sem partida ainda</p></div>
+      <div class="cab"><span class="num">04</span><h2>Rank estimado · MLP</h2><span class="modelo" id="mlp-modelo">12 → 64 → 32 → 5</span></div>
+      <div class="corpo">
+        <div id="mlp-entrada"></div>
+        <div class="barras" id="mlp-barras"><p class="vazio">Sem partida ainda</p></div>
+      </div>
     </section>
 
     <section id="p-coach">
-      <div class="cab"><h2>Coach · agente</h2><span class="modelo" id="coach-modelo">Qwen3-4B destilado · tool calling</span></div>
-      <div id="coach-passos"><p class="vazio">O coach aparece aqui no fim de cada partida.</p></div>
+      <div class="cab"><span class="num">05</span><h2>Coach · agente</h2><span class="modelo" id="coach-modelo">Qwen3-4B destilado · tool calling</span></div>
+      <div class="corpo">
+        <div id="coach-passos"><p class="vazio">O coach aparece aqui no fim de cada partida.</p></div>
+      </div>
     </section>
   </main>
 
   <footer id="tco">
-    <h2>Custo do coach</h2>
+    <div class="cab-tco"><span class="num">06</span><h2>Custo do coach</h2></div>
     <div class="tco-item"><span class="rot">Chamadas no evento</span><b id="tco-chamadas">—</b><span class="det" id="tco-chamadas-det"></span></div>
     <div class="tco-item"><span class="rot">Tokens processados</span><b id="tco-tokens">—</b><span class="det" id="tco-tokens-det"></span></div>
     <div class="tco-item"><span class="rot">Custo até agora</span><b id="tco-agora">—</b><span class="det" id="tco-agora-det"></span></div>
@@ -175,9 +215,10 @@
     if (new URLSearchParams(location.search).get('api')) document.getElementById('link-ranking').href = 'index.html' + location.search;
     const $ = (id) => document.getElementById(id);
     const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-    const C = { acento: css('--acento'), vermelho: css('--vermelho'), azul: css('--azul'), amarelo: css('--amarelo'),
+    const C = { acento: css('--acento'), alvo: css('--alvo'), vermelho: css('--vermelho'), azul: css('--azul'), amarelo: css('--amarelo'),
                 laranja: css('--laranja'), fraco: css('--fraco'), borda: css('--borda'), texto: css('--texto') };
     const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const NOMES_CENARIO = { grade: 'Grade', aranha: 'Ida e volta', rastreio: 'Rastreio', refem: 'Refém', flick: 'Ida e volta' };
     const pct = (v) => v == null ? '—' : Math.round(v * 100) + '%';
     const brl = (v) => v == null ? '—' : 'R$ ' + (v < 0.01 && v > 0 ? v.toFixed(4) : v.toFixed(2)).replace('.', ',');
     const mil = (n) => Number(n || 0).toLocaleString('pt-BR');
@@ -197,8 +238,17 @@
     let modoMira = 'vivo';    // 'vivo' | 'trajetorias'
 
     function status(classe, html) { $('status-ponto').className = 'ponto ' + classe; $('status-texto').innerHTML = html; }
+    // barra de etapas: o que já aconteceu (verde) e o que está acontecendo agora (ciano)
+    const ETAPAS = ['jogo', 'modelos', 'coach', 'pronto'];
+    function fluxo(etapa) {
+      const k = ETAPAS.indexOf(etapa);
+      document.querySelectorAll('#fluxo li').forEach((li, i) => {
+        li.classList.toggle('feito', i < k || etapa === 'pronto');
+        li.classList.toggle('agora', i === k && etapa !== 'pronto');
+      });
+    }
     function nomeSessao(m) { return esc(m.apelido || (m.bot ? 'Bot de visão' : 'Treino')); }
-    function descModo(m) { return m.bot ? 'bot de visão (YOLO)' : m.ranqueado ? 'ranqueada' : 'treino ' + esc(m.modo || ''); }
+    function descModo(m) { return m.bot ? 'bot de visão (YOLO)' : m.ranqueado ? 'ranqueada (3 fases)' : 'treino ' + esc(NOMES_CENARIO[m.modo] || m.modo || ''); }
 
     // ------------------------------------------------------------ mira ao vivo
     function novaSessao(m) {
@@ -207,9 +257,10 @@
       modoMira = 'vivo';
       $('mira-titulo').textContent = 'O que o backend recebe';
       $('mira-modelo').textContent = 'telemetria do mouse · yaw/pitch em graus';
-      $('mira-legenda').textContent = 'Cada ponto é uma amostra do mouse. Círculo vermelho: inimigo. Azul: refém. X: tiro.';
+      $('mira-legenda').textContent = 'Cada ponto é uma amostra do mouse. Círculo ciano: alvo. Azul: refém. X: tiro.';
       $('c-acertos').textContent = '0 / 0'; $('c-amostras').textContent = '0'; $('c-vel').textContent = '—';
       status('vivo', `<b>${nomeSessao(m)}</b> jogando · ${descModo(m)}`);
+      fluxo('jogo');
     }
 
     function desenharVivo() {
@@ -225,7 +276,7 @@
       const Y = (pitch) => h / 2 - (pitch - cy) * esc_;
       grade(g, w, h, esc_, cx, cy);
       for (const a of vivo.alvos.values()) {
-        const cor = a.classe === 'refem' ? C.azul : C.vermelho;
+        const cor = a.classe === 'refem' ? C.azul : C.alvo;
         g.globalAlpha = a.sumiu ? Math.max(0, 1 - (agora - a.sumiu) / 600) : 1;
         g.strokeStyle = cor; g.fillStyle = cor + '33'; g.lineWidth = 2;
         g.beginPath(); g.arc(X(a.yaw), Y(a.pitch), Math.max(5, a.raio * esc_), 0, Math.PI * 2); g.fill(); g.stroke();
@@ -250,12 +301,12 @@
     function rotulo(g, txt, x, y, alinhar = 'left') {
       g.font = '13px Segoe UI'; g.textAlign = alinhar;
       const w = g.measureText(txt).width, x0 = alinhar === 'center' ? x - w / 2 : alinhar === 'right' ? x - w : x;
-      g.fillStyle = 'rgba(13, 20, 34, .85)'; g.fillRect(x0 - 6, y - 14, w + 12, 20);
+      g.fillStyle = 'rgba(15, 19, 24, .9)'; g.fillRect(x0 - 6, y - 14, w + 12, 20);
       g.fillStyle = C.fraco; g.fillText(txt, x, y); g.textAlign = 'left';
     }
     function difAng(a, b) { return ((a - b + 540) % 360) - 180; }
     function grade(g, w, h, escala, cx, cy) {
-      g.strokeStyle = '#1a2438'; g.lineWidth = 1; g.font = '11px Segoe UI'; g.fillStyle = '#4a5a78';
+      g.strokeStyle = '#1c2129'; g.lineWidth = 1; g.font = '11px Segoe UI'; g.fillStyle = '#4b5563';
       const passo = escala > 12 ? 5 : escala > 5 ? 10 : 20;
       for (let d = Math.ceil((cx - w / 2 / escala) / passo) * passo; d < cx + w / 2 / escala; d += passo) {
         const x = w / 2 - (d - cx) * escala; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke();
@@ -298,7 +349,7 @@
       if (!ultimo) return;
       const escala = Math.min(w / 2.9, h / 1.6), ox = w * 0.62, oy = h / 2;
       const X = (u) => ox + u * escala, Y = (v) => oy - v * escala;
-      g.strokeStyle = '#1a2438'; g.lineWidth = 1;
+      g.strokeStyle = '#1c2129'; g.lineWidth = 1;
       for (let u = -1.25; u <= 0.75; u += 0.25) { g.beginPath(); g.moveTo(X(u), 0); g.lineTo(X(u), h); g.stroke(); }
       g.strokeStyle = '#2c3a57'; g.setLineDash([5, 5]); g.beginPath(); g.moveTo(X(0), 0); g.lineTo(X(0), h); g.stroke(); g.setLineDash([]);
       g.save(); g.beginPath(); g.rect(0, 0, w, h); g.clip();
@@ -316,7 +367,7 @@
         n++;
       }
       g.restore();
-      g.strokeStyle = C.vermelho; g.lineWidth = 2; g.beginPath(); g.arc(X(0), Y(0), 9, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = C.alvo; g.lineWidth = 2; g.beginPath(); g.arc(X(0), Y(0), 9, 0, Math.PI * 2); g.stroke();
       g.fillStyle = C.texto; g.beginPath(); g.arc(X(-1), Y(0), 4, 0, Math.PI * 2); g.fill();
       rotulo(g, '● início', X(-1), Y(0) + 26, 'center'); rotulo(g, 'alvo', X(0), h - 12, 'center'); rotulo(g, 'passou do alvo →', X(0.5), h - 12, 'center');
       rotulo(g, `${n} flicks alinhados: todos começam no mesmo ponto e terminam no alvo`, 10, 22);
@@ -357,13 +408,13 @@
     // ------------------------------------------------------------ CNN
     const NOMES_MIRA = { consistente: 'Consistente', disperso: 'Disperso', nao_chega: 'Não chega no alvo', passa_do_alvo: 'Passa do alvo' };
     function rampa(v) {   // fundo → verde do acento → branco
-      const a = [13, 20, 34], b = [0, 229, 160], c = [255, 255, 255];
+      const a = [15, 19, 24], b = [0, 229, 160], c = [255, 255, 255];
       const [p, q, t] = v < 0.7 ? [a, b, v / 0.7] : [b, c, (v - 0.7) / 0.3];
       return p.map((x, i) => Math.round(x + (q[i] - x) * t));
     }
     function desenharCNN() {
       const cv = $('cv-calor'), g = cv.getContext('2d'), m = ultimo?.mapa_calor;
-      g.fillStyle = '#0d1422'; g.fillRect(0, 0, 64, 64);
+      g.fillStyle = '#0f1318'; g.fillRect(0, 0, 64, 64);
       if (m) {
         const img = g.createImageData(64, 64);
         m.forEach((linha, y) => linha.forEach((v, x) => { const [r, gg, b] = rampa(v), k = (y * 64 + x) * 4; img.data.set([r, gg, b, 255], k); }));
@@ -421,7 +472,7 @@
             <span class="res">→ ${esc(JSON.stringify(p.resultado))}</span></div></div>`;
         }
         return `<div class="passo ${p.tipo}"><span class="n">${k}</span><div>${esc(p.texto)}</div></div>`;
-      }).join('') + (c.drill ? `<div class="legenda">Próximo treino: ${esc(c.drill.modo)} · alvo ${c.drill.tamanho_alvo}× · ${c.drill.duracao_s} s</div>` : '');
+      }).join('') + (c.drill ? `<div class="legenda">Próximo treino: ${esc(NOMES_CENARIO[c.drill.modo] || c.drill.modo)} · alvo ${c.drill.tamanho_alvo}× · ${c.drill.duracao_s} s</div>` : '');
     }
 
     // ------------------------------------------------------------ TCO
@@ -485,9 +536,13 @@
             vivo.tiros.push(m); vivo.nTiros++; vivo.acertos += m.classe === 'inimigo';
             $('c-acertos').textContent = `${vivo.acertos} / ${vivo.nTiros}`;
             break;
-          case 'resultado': status('pronto', `<b>${esc(m.apelido || 'Treino')}</b> terminou · IAs analisando…`); break;
-          case 'bastidores': mostrarBastidores(m); coachPensando(m); break;
-          case 'coach': desenharCoach(m); break;
+          case 'fase_ao_vivo':
+            if (m.session_id !== vivo.sid) break;
+            status('vivo', `<b>${esc(m.apelido || vivo.meta?.apelido || 'Treino')}</b> jogando · fase ${(m.indice ?? 0) + 1}: <b>${esc(NOMES_CENARIO[m.fase] || m.fase)}</b>`);
+            break;
+          case 'resultado': status('pronto', `<b>${esc(m.apelido || 'Treino')}</b> terminou · IAs analisando…`); fluxo('modelos'); break;
+          case 'bastidores': mostrarBastidores(m); coachPensando(m); fluxo('coach'); break;
+          case 'coach': desenharCoach(m); fluxo('pronto'); break;
           case 'tco': desenharTCO(m); break;
         }
       };
@@ -498,7 +553,7 @@
 
     // Recarregou a página no meio do evento: mostra a última partida e o custo acumulado
     fetch(api + '/api/bastidores/ultima').then(r => r.ok ? r.json() : null).then(b => {
-      if (b && !vivo.sid) { mostrarBastidores(b); desenharCoach(b.coach); }
+      if (b && !vivo.sid) { mostrarBastidores(b); desenharCoach(b.coach); fluxo('pronto'); }
     }).catch(() => {});
     fetch(api + '/api/tco').then(r => r.ok ? r.json() : null).then(t => t && desenharTCO(t)).catch(() => {});
     conectar();

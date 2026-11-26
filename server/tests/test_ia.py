@@ -62,4 +62,5 @@ def test_coach_avisa_suspeita_do_anticheat():
 
 def test_drill_sempre_dentro_dos_limites():
     d = coach.validar_drill({"modo": "x", "tamanho_alvo": 9, "duracao_s": 1})
-    assert d == {"modo": "flick", "tamanho_alvo": 1.6, "velocidade": 0.0, "duracao_s": 15}
+    assert d == {"modo": "aranha", "tamanho_alvo": 1.6, "velocidade": 0.0, "duracao_s": 15}
+    assert coach.validar_drill({"modo": "flick"})["modo"] == "aranha" and coach.validar_drill({"modo": "rastreio"})["modo"] == "rastreio"
