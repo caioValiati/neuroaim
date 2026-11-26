@@ -4,22 +4,27 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NeuroAim</title>
+  <link rel="icon" type="image/png" href="/favicon.png" />
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
   <div id="palco"></div>
   <svg id="mira-centro" class="oculto" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-    <g stroke="#00e5a0" stroke-width="2" stroke-linecap="square">
+    <g stroke="currentColor" stroke-width="2" stroke-linecap="square">
       <line x1="12" y1="2" x2="12" y2="8" /><line x1="12" y1="16" x2="12" y2="22" />
       <line x1="2" y1="12" x2="8" y2="12" /><line x1="16" y1="12" x2="22" y2="12" />
     </g>
-    <circle cx="12" cy="12" r="1.2" fill="#00e5a0" />
+    <circle cx="12" cy="12" r="1.2" fill="currentColor" />
   </svg>
 
-  <div id="hud" class="oculto">
-    <div class="hud-bloco"><span class="hud-rot">Tempo</span><span id="hud-tempo">30.0</span></div>
-    <div class="hud-bloco destaque"><span class="hud-rot">Pontos</span><span id="hud-score">0</span></div>
-    <div class="hud-bloco"><span class="hud-rot">Precisão</span><span id="hud-prec">—</span></div>
+  <!-- HUD: fase e tempo no centro, pontos à esquerda, precisão (ou % no alvo) à direita -->
+  <div id="hud" class="oculto" aria-live="off">
+    <div class="hud-fases" id="hud-fases"></div>
+    <div class="hud-linha">
+      <div class="hud-bloco"><span class="hud-rot">Pontos</span><span class="hud-val destaque" id="hud-score">0</span><span class="hud-sub" id="hud-total"></span></div>
+      <div class="hud-bloco hud-tempo"><span class="hud-rot" id="hud-fase">Grade</span><span class="hud-val" id="hud-tempo">20.0</span><div class="hud-barra"><i id="hud-barra"></i></div></div>
+      <div class="hud-bloco"><span class="hud-rot" id="hud-rot-dir">Precisão</span><span class="hud-val" id="hud-prec">—</span><span class="hud-sub" id="hud-sub-dir"></span></div>
+    </div>
     <div id="hud-modo"></div>
   </div>
   <svg id="hitmarker" viewBox="0 0 32 32" width="32" height="32" aria-hidden="true">
@@ -30,39 +35,105 @@
   </svg>
   <div id="flash"></div>
   <div id="tutorial" class="oculto">
-    <div class="tut-topo"><span id="tut-passo">1/5</span><b id="tut-titulo"></b></div>
+    <div class="tut-topo"><span id="tut-passo">1/3</span><b id="tut-titulo"></b></div>
     <p id="tut-texto"></p>
     <div class="tut-barra"><div id="tut-progresso"></div></div>
     <p id="tut-aviso" class="oculto"></p>
   </div>
-  <div id="teclas" class="oculto">
-    <div class="teclado">
-      <span></span><kbd data-tecla="KeyW">W</kbd><span></span>
-      <kbd data-tecla="KeyA">A</kbd><kbd data-tecla="KeyS">S</kbd><kbd data-tecla="KeyD">D</kbd>
-    </div>
-    <div class="teclas-extra"><kbd data-tecla="ShiftLeft" class="largo">Shift</kbd><kbd data-tecla="Space" class="espaco">Espaço</kbd></div>
-    <p class="teclas-leg">andar · devagar · pular · <b>Esc</b> pausa</p>
-  </div>
   <canvas id="visao-bot" class="oculto"></canvas>
 
-  <section id="menu" class="tela">
-    <div class="cartao">
-      <h1 class="logo">NEURO<span>//</span>AIM</h1>
-      <p class="sub">Aim trainer com IA: coach, anti-cheat e um bot que só enxerga a tela.</p>
-      <button class="btn destaque-tut" data-acao="tutorial">Primeira vez? Tutorial de 1 minuto <small>mouse, W A S D, tiro e refém</small></button>
-      <button class="btn primario" data-acao="ranqueado">Partida ranqueada <small>1 tentativa · vale prêmio</small></button>
-      <div class="linha">
-        <button class="btn" data-acao="treino-flick">Treino: Flick</button>
-        <button class="btn" data-acao="treino-refem">Treino: Refém</button>
+  <!-- Ícones (SVG em linha, traço herdando a cor do texto) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-trofeu" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0V4Z"/><path d="M8 6H5v1a3 3 0 0 0 3 3M16 6h3v1a3 3 0 0 1-3 3M12 13v4M8 20h8M9.5 17h5"/></symbol>
+    <symbol id="i-capelo" viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5L2 9Z"/><path d="M6 11v5c2 2 10 2 12 0v-5M22 9v5"/></symbol>
+    <symbol id="i-escudo" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-robo" viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="2"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16h5M3 12v3M21 12v3"/></symbol>
+    <symbol id="i-seta" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></symbol>
+    <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 7v4"/></symbol>
+    <symbol id="i-voltar" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+    <symbol id="i-relogio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></symbol>
+  </svg>
+
+  <section id="menu" class="tela tela-menu">
+    <div class="menu">
+      <header class="menu-topo">
+        <img class="menu-logo" src="/marca/logo-neuroaim.webp" width="960" height="273" alt="NeuroAim · aim trainer com IA local" />
+        <span class="chip-status" id="status-servidor" data-estado="verificando" role="status">Verificando a IA…</span>
+      </header>
+
+      <div class="menu-grade">
+        <!-- Coluna 1: competir e aprender -->
+        <div class="menu-col">
+          <button class="cta-ranqueada" data-acao="ranqueado">
+            <span class="cta-selo"><svg class="i"><use href="#i-trofeu"/></svg>Vale prêmio · 1 tentativa</span>
+            <span class="cta-titulo">Partida ranqueada</span>
+            <span class="cta-desc">3 fases seguidas, 20 s cada. A pontuação final é a soma das fases.</span>
+            <span class="cta-fases">
+              <span class="cta-fase"><span class="ico" data-ico="grade"></span>Grade</span>
+              <svg class="i cta-entre"><use href="#i-seta"/></svg>
+              <span class="cta-fase"><span class="ico" data-ico="aranha"></span>Ida e volta</span>
+              <svg class="i cta-entre"><use href="#i-seta"/></svg>
+              <span class="cta-fase"><span class="ico" data-ico="rastreio"></span>Rastreio</span>
+            </span>
+            <span class="cta-acao">Jogar agora <svg class="i"><use href="#i-seta"/></svg></span>
+          </button>
+
+          <button class="cartao-tut" data-acao="tutorial">
+            <span class="tut-ico"><svg class="i"><use href="#i-capelo"/></svg></span>
+            <span class="tut-txt"><b>Primeira vez?</b><small>Tutorial guiado de 45 s: mirar, quebrar esferas e acompanhar o alvo.</small></span>
+            <svg class="i tut-seta"><use href="#i-seta"/></svg>
+          </button>
+
+          <div class="bloco-demo">
+            <div class="secao-titulo"><h3><svg class="i"><use href="#i-escudo"/></svg>Demonstração do anti-cheat</h3></div>
+            <div class="demo-botoes">
+              <button class="btn-bot" data-acao="bot-rage" disabled><svg class="i"><use href="#i-robo"/></svg><span><b>Aimbot · rage</b><small>trava no alvo na hora</small></span></button>
+              <button class="btn-bot" data-acao="bot-humanizado" disabled><svg class="i"><use href="#i-robo"/></svg><span><b>Aimbot · humanizado</b><small>tenta parecer gente</small></span></button>
+            </div>
+            <p class="nota" id="nota-bot">Carregando o modelo YOLO…</p>
+          </div>
+        </div>
+
+        <!-- Coluna 2: treinar -->
+        <div class="menu-col">
+          <div class="secao-titulo">
+            <h3><svg class="i"><use href="#i-mouse"/></svg>Treinos livres</h3>
+            <span class="secao-sub"><svg class="i"><use href="#i-relogio"/></svg>30 s · não contam para o ranking</span>
+          </div>
+          <div class="treinos">
+            <button class="treino-card" data-acao="treino" data-cenario="grade" data-tipo="flick">
+              <span class="treino-thumb ico" data-ico="grade"></span>
+              <span class="treino-info"><span class="treino-tag">Flick curto</span><span class="treino-nome"><b>Grade</b><span class="ref-chip" data-ref="grade"></span></span><small>3 alvos parados: velocidade e precisão.</small></span>
+              <span class="treino-play"><svg class="i"><use href="#i-play"/></svg></span>
+            </button>
+            <button class="treino-card" data-acao="treino" data-cenario="aranha" data-tipo="flick">
+              <span class="treino-thumb ico" data-ico="aranha"></span>
+              <span class="treino-info"><span class="treino-tag">Flick longo</span><span class="treino-nome"><b>Ida e volta</b><span class="ref-chip" data-ref="aranha"></span></span><small>Centro e borda: flicks grandes e controle.</small></span>
+              <span class="treino-play"><svg class="i"><use href="#i-play"/></svg></span>
+            </button>
+            <button class="treino-card" data-acao="treino" data-cenario="rastreio" data-tipo="tracking">
+              <span class="treino-thumb ico" data-ico="rastreio"></span>
+              <span class="treino-info"><span class="treino-tag">Tracking</span><span class="treino-nome"><b>Rastreio</b><span class="ref-chip" data-ref="rastreio"></span></span><small>Acompanhe o alvo que muda de direção.</small></span>
+              <span class="treino-play"><svg class="i"><use href="#i-play"/></svg></span>
+            </button>
+            <button class="treino-card" data-acao="treino" data-cenario="refem" data-tipo="decisao">
+              <span class="treino-thumb ico" data-ico="refem"></span>
+              <span class="treino-info"><span class="treino-tag">Decisão</span><b>Refém</b><small>Atire na esfera, poupe o refém azul.</small></span>
+              <span class="treino-play"><svg class="i"><use href="#i-play"/></svg></span>
+            </button>
+          </div>
+
+          <div class="config">
+            <label for="sens">Sensibilidade do mouse</label>
+            <div class="stepper">
+              <button type="button" data-sens="-0.05" aria-label="Diminuir sensibilidade">−</button>
+              <input id="sens" type="number" min="0.1" max="5" step="0.05" value="1.0" />
+              <button type="button" data-sens="0.05" aria-label="Aumentar sensibilidade">+</button>
+            </div>
+          </div>
+        </div>
       </div>
-      <h3>Demonstração do anti-cheat</h3>
-      <div class="linha">
-        <button class="btn btn-bot" data-acao="bot-rage" disabled>Aimbot YOLO · rage <small>trava na hora</small></button>
-        <button class="btn btn-bot" data-acao="bot-humanizado" disabled>Aimbot YOLO · humanizado <small>tenta parecer gente</small></button>
-      </div>
-      <p class="nota" id="nota-bot">Carregando o modelo YOLO…</p>
-      <label class="sens">Sensibilidade <input id="sens" type="number" min="0.1" max="5" step="0.05" value="1.0" /></label>
-      <p id="status-servidor" class="nota"></p>
     </div>
   </section>
 
@@ -91,16 +162,52 @@
     </form>
   </section>
 
+  <!-- Visão geral antes da ranqueada (e do aimbot): as 3 fases, o tempo e como a pontuação soma -->
   <section id="pronto" class="tela oculto">
-    <div class="cartao">
+    <div class="cartao largo">
+      <p class="eyebrow" id="pronto-eyebrow">Ranqueada</p>
       <h2 id="pronto-titulo">Pronto?</h2>
-      <ul class="regras">
-        <li><b class="vermelho">Vermelho</b>: atire o mais rápido possível (+100)</li>
-        <li id="regra-refem"><b class="azul">Azul</b>: refém, não atire (−300)</li>
-        <li>Precisão vale bônus de até +2000</li>
-      </ul>
-      <button class="btn primario grande" data-acao="comecar">Clique para começar</button>
-      <p class="nota">Esc libera o mouse. Na ranqueada, o tempo não para.</p>
+      <ol class="roteiro" id="pronto-fases"></ol>
+      <p class="nota" id="pronto-nota">Antes de cada fase aparece a explicação. Pontuação final = soma das 3 fases. Esc libera o mouse.</p>
+      <div class="acoes">
+        <button class="btn" data-acao="voltar"><svg class="i"><use href="#i-voltar"/></svg>Voltar</button>
+        <button class="btn primario grande" data-acao="comecar" id="pronto-ok">Começar</button>
+      </div>
+      <p class="aviso-compromisso oculto" id="pronto-aviso">Ao começar, sua tentativa ranqueada é usada: não dá para voltar no meio.</p>
+    </div>
+  </section>
+
+  <!-- Explicação antes de cada fase -->
+  <section id="briefing" class="tela oculto">
+    <div class="cartao largo briefing">
+      <div class="progresso-fases" id="brief-prog"></div>
+      <p class="eyebrow" id="brief-num">Fase 1 de 3 · 20 s</p>
+      <div class="titulo-linha"><h2 class="titulo-fase" id="brief-titulo">Grade</h2><span class="ref-chip grande" id="brief-ref"></span></div>
+      <div class="brief-corpo">
+        <div class="ilustra" id="brief-ilustra" aria-hidden="true"></div>
+        <div>
+          <ul class="regras" id="brief-regras"></ul>
+          <p class="pontos-fase"><span>Pontos</span><b id="brief-pontos"></b></p>
+        </div>
+      </div>
+      <div class="acoes">
+        <button class="btn" id="brief-voltar" data-sair="1"><svg class="i"><use href="#i-voltar"/></svg>Voltar ao menu</button>
+        <button class="btn primario grande" id="brief-ok">Clique para começar</button>
+      </div>
+      <p class="nota centro" id="brief-nota">Clique em qualquer lugar · contagem de 3 s</p>
+    </div>
+  </section>
+
+  <!-- Resumo entre as fases -->
+  <section id="resumo-fase" class="tela oculto">
+    <div class="cartao resumo">
+      <div class="progresso-fases" id="resumo-prog"></div>
+      <p class="eyebrow" id="resumo-num">Fase 1 concluída</p>
+      <div class="resumo-score"><b id="resumo-score">0</b><span>pontos na fase</span></div>
+      <div class="grade-stats tres" id="resumo-stats"></div>
+      <p class="resumo-total">Total até agora <b id="resumo-total">0</b></p>
+      <button class="btn primario grande" id="resumo-ok">Próxima fase</button>
+      <p class="nota centro">Clique em qualquer lugar para continuar</p>
     </div>
   </section>
 
@@ -108,32 +215,36 @@
     <div class="cartao">
       <h2>Pronto para jogar!</h2>
       <ul class="regras">
-        <li>A ranqueada dura <b>30 s</b> e todos jogam do mesmo lugar: <b>só mirar e atirar</b>, sem andar.</li>
-        <li><b class="vermelho">Vermelho</b>: +100 · <b class="azul">Azul</b>: −300</li>
-        <li>Precisão vale até <b>+2000</b>: atirar sem mirar derruba o bônus.</li>
+        <li>A ranqueada tem <b>3 fases de 20 s</b>: Grade, Ida e volta e Rastreio.</li>
+        <li>Antes de cada fase aparece o que fazer. Você joga parado: <b>só o mouse</b>.</li>
+        <li>Nas fases de tiro, a pontuação é multiplicada pela precisão: atirar sem mirar não compensa.</li>
       </ul>
       <div class="linha">
         <button class="btn" data-acao="menu">Menu</button>
-        <button class="btn primario" data-acao="treino-refem">Fazer um treino</button>
+        <button class="btn primario" data-acao="treino" data-cenario="grade">Treinar a Grade</button>
       </div>
     </div>
   </section>
 
-  <section id="contagem" class="tela oculto"><div id="contagem-num">3</div></section>
+  <section id="contagem" class="tela oculto"><div class="contagem"><span id="contagem-fase"></span><div id="contagem-num">3</div></div></section>
 
   <section id="pausa" class="tela oculto">
-    <div class="cartao"><h2>Mouse liberado</h2><button class="btn primario" data-acao="voltar-jogo">Clique para voltar</button>
+    <div class="cartao"><h2>Pausa · mouse liberado</h2><button class="btn primario grande" data-acao="voltar-jogo">Voltar ao jogo</button>
       <p class="nota" id="pausa-nota">O tempo continua correndo.</p>
-      <button class="btn oculto" id="btn-sair-tutorial" data-acao="sair-tutorial">Sair do tutorial</button></div>
+      <button class="btn oculto" id="btn-sair-tutorial" data-acao="sair-tutorial"><svg class="i"><use href="#i-voltar"/></svg>Sair do tutorial</button>
+      <button class="btn oculto" id="btn-sair-treino" data-acao="sair-treino"><svg class="i"><use href="#i-voltar"/></svg>Sair do treino (não salva)</button></div>
   </section>
 
   <section id="resultado" class="tela oculto">
     <div class="cartao largo">
-      <p class="sub" id="res-titulo">Resultado</p>
-      <div id="res-score">0</div>
+      <p class="eyebrow" id="res-titulo">Resultado</p>
+      <div class="res-topo">
+        <div><div id="res-score">0</div><span class="nota">pontos no total</span></div>
+        <div id="res-ranking" class="res-ranking"></div>
+      </div>
       <div id="res-veredito" class="oculto"></div>
+      <div class="cartoes-fase" id="res-fases"></div>
       <div class="grade-stats" id="res-stats"></div>
-      <div id="res-ranking" class="nota"></div>
       <h3>O que as IAs acharam</h3>
       <div class="grade-ia" id="res-ia"></div>
       <button class="btn oculto" id="btn-coach" data-acao="treino-coach"></button>
@@ -144,7 +255,7 @@
     </div>
   </section>
 
-  <div id="toast" class="oculto"></div>
+  <div id="toast" class="oculto" role="status"></div>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
