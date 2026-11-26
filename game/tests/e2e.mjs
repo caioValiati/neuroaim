@@ -1,4 +1,4 @@
-// Teste ponta a ponta: cadastro -> ranqueada jogada por um 'jogador de teste' -> resultado -> telão.
+// Teste ponta a ponta: cadastro -> ranqueada (3 fases) jogada por um 'jogador de teste' -> resultado -> telão.
 // Uso (com backend e jogo rodando): node tests/e2e.mjs <pasta_dos_prints> [url_jogo] [url_api]
 // Requer: npm i -g playwright && npx playwright install chromium
 // ATENÇÃO: cria um jogador 'BotDeTeste' no ranking; rode com um NEUROAIM_DATA de teste.
@@ -28,6 +28,15 @@ await page.check('input[name="consentimento"]');
 await page.click('#form-cadastro button[type="submit"]');
 await page.waitForSelector('#pronto:not(.oculto)');
 await page.click('[data-acao="comecar"]', { noWaitAfter: true });
+await page.waitForSelector('#briefing:not(.oculto)', { timeout: 10000 });
+await page.screenshot({ path: `${OUT}/1b-briefing.png` });
+// passa sozinho pelas telas de explicação e de resumo entre as fases
+await page.evaluate(() => {
+  window.__telas = setInterval(() => {
+    const visivel = (id) => !document.getElementById(id).classList.contains('oculto');
+    if (visivel('briefing') || visivel('resumo-fase')) window.neuroaim.continuar();
+  }, 1200);
+});
 try { await page.waitForSelector('#hud:not(.oculto)', { timeout: 30000 }); } catch (e) { await page.screenshot({ path: `${OUT}/erro.png` }); console.log(logs.slice(-15).join('\n')); console.log(await page.evaluate(() => [...document.querySelectorAll('section')].filter(s => !s.classList.contains('oculto')).map(s => s.id).join(',') + ' toast=' + document.getElementById('toast').textContent)); process.exit(1); }
 
 // "Jogador de teste": usa o estado do jogo (oráculo) para mirar com atraso e ruído.
@@ -40,11 +49,15 @@ await page.evaluate(() => {
     if (!st.ativa) return;
     const alvo = st.alvos.find((a) => a.classe === 'inimigo');
     if (!alvo) { visto = null; return; }
+    if (st.fase === 'rastreio') {                              // acompanha o alvo, sem clicar
+      window.neuroaim.girar(-(wrap(alvo.yaw - st.yaw) * 0.5) / k, -((alvo.pitch - st.pitch) * 0.5) / k);
+      return;
+    }
     if (visto !== alvo.id) { visto = alvo.id; desde = performance.now(); }
     if (performance.now() - desde < 180) return;            // tempo de reação
     const dy = wrap(alvo.yaw - st.yaw), dp = alvo.pitch - st.pitch;
     const d = Math.hypot(dy, dp);
-    if (d < 0.6) { window.neuroaim.atirar(); return; }
+    if (d < alvo.raioGraus * 0.5) { window.neuroaim.atirar(); return; }
     const frac = d > 8 ? 0.45 : 0.6;
     const ruido = () => (Math.random() - 0.5) * 0.3;
     window.neuroaim.girar(-(dy * frac + ruido()) / k, -(dp * frac + ruido()) / k);
@@ -52,7 +65,7 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(9000);
 await page.screenshot({ path: `${OUT}/2-jogo.png` });
-await page.waitForSelector('#resultado:not(.oculto)', { timeout: 90000 });
+await page.waitForSelector('#resultado:not(.oculto)', { timeout: 150000 });
 await page.waitForTimeout(500);
 await page.screenshot({ path: `${OUT}/3-resultado.png` });
 const score = await page.textContent('#res-score');
