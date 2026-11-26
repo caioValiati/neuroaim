@@ -67,7 +67,7 @@ Escreva o que o coach ideal faria. Regras:
 - "pensamento": raciocínio curto (até 30 palavras) ligando os números ao problema principal;
 - "resposta": fala para o jogador, em português do Brasil, tom de coach de e-sports bem-humorado e nunca ofensivo,
   no máximo 3 frases curtas, usando SÓ números que aparecem no contexto;
-- "drill": próximo treino com modo ("flick" ou "refem"), tamanho_alvo (0.6 a 1.6), velocidade (0) e duracao_s (15 a 60).
+- "drill": próximo treino com modo ("grade" = flick curto entre 3 alvos, "aranha" = flick longo, "rastreio" = tracking ou "refem"), tamanho_alvo (0.6 a 1.6), velocidade (0) e duracao_s (15 a 60).
 Responda APENAS com JSON: {{"ferramentas": [...], "pensamento": "...", "resposta": "...", "drill": {{...}}}}"""
 
 
