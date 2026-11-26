@@ -3,6 +3,7 @@ import type { Alvos } from './alvos';
 import type { Arma } from './arma';
 import { DEG, direcao } from './angulos';
 import { JOGO, type Classe } from './config';
+import { CEN, celulaGrade, N_CELULAS } from './cenarios';
 import { criarRng, entre } from './rng';
 
 export interface Quadro {
@@ -16,7 +17,7 @@ const CLASSE_ID: Record<Classe, number> = { inimigo: 0, refem: 1 };
 const LIM = { x: JOGO.arena.largura / 2 - 1.5, z: JOGO.arena.profundidade / 2 - 1.5, y: JOGO.arena.altura - 1 };
 
 /**
- * Gera um quadro aleatório (determinístico pela seed) com 0 a 3 alvos e devolve a imagem
+ * Gera um quadro aleatório (determinístico pela seed) com 0 a 3 alvos (esferas, às vezes acesas, e reféns) e devolve a imagem
  * e as anotações. O jogo sabe onde está cada alvo, então as caixas são exatas.
  */
 export function gerarQuadro(o: {
@@ -33,16 +34,29 @@ export function gerarQuadro(o: {
   camera.rotation.set(pitchCam * DEG, yawCam * DEG, 0);
   camera.updateMatrixWorld();
 
-  // Quantidade de alvos: 10% vazio, 45% um, 30% dois, 15% três
+  // Quantidade de alvos: 10% vazio, 35% um, 25% dois, 30% três (fase da grade)
   const r = rng();
-  const n = r < 0.1 ? 0 : r < 0.55 ? 1 : r < 0.85 ? 2 : 3;
+  const n = r < 0.1 ? 0 : r < 0.45 ? 1 : r < 0.7 ? 2 : 3;
+  // 30% dos quadros imitam a grade: casas da parede à frente, com a câmera perto do centro
+  const grade = rng() < 0.3;
+  if (grade) {
+    camera.rotation.set(entre(rng, -4, 12) * DEG, entre(rng, -15, 15) * DEG, 0);
+    camera.updateMatrixWorld();
+  }
   const meiaH = o.fovH / 2, meiaV = camera.fov / 2;
   const olho = camera.position;
   const cenario = [o.cena.getObjectByName('mapa')!];             // só o mapa bloqueia a visão (alvos e luzes ficam de fora)
   const ray = new THREE.Raycaster();
   ray.camera = camera;                                            // sprites (halos das luminárias) exigem a câmera
   for (let i = 0; i < n; i++) {
-    const classe: Classe = rng() < 0.62 ? 'inimigo' : 'refem';
+    const classe: Classe = grade || rng() < 0.8 ? 'inimigo' : 'refem';
+    const raio = classe === 'inimigo' ? entre(rng, 0.33, 0.46) : undefined;   // tamanhos das 3 fases
+    const aceso = rng() < 0.25;                                                 // rastreio: esfera acesa
+    if (grade) {
+      const p = celulaGrade(Math.floor(rng() * N_CELULAS));
+      alvos.acender(alvos.criar('inimigo', p.yaw, p.pitch, p.dist, 0, { raio: CEN.grade.raio }), aceso);
+      continue;
+    }
     // Sorteia até achar uma posição dentro da arena e sem nada do cenário na frente
     for (let tentativa = 0; tentativa < 30; tentativa++) {
       const yaw = yawCam + entre(rng, -meiaH - 4, meiaH + 4);     // alguns ficam cortados na borda
@@ -55,16 +69,16 @@ export function gerarQuadro(o: {
       ray.set(olho, dir);
       ray.far = dist;
       if (ray.intersectObjects(cenario, true).length) continue;   // coluna/caixa na frente
-      alvos.criar(classe, yaw, pitch, dist, 0);
+      alvos.acender(alvos.criar(classe, yaw, pitch, dist, 0, { raio }), aceso);
       break;
     }
   }
-  alvos.atualizar(entre(rng, 200, 5000));                           // escala cheia + rotores em ângulo qualquer
+  alvos.atualizar(entre(rng, 200, 5000));                           // escala cheia (fim da animação de entrada)
 
   renderer.clear();
   renderer.render(o.cena, camera);
   if (o.arma && rng() < 0.85) {                                    // o bot vê a arma na tela durante o jogo
-    o.arma.atualizar(entre(rng, 0, 0.3), yawCam + entre(rng, -2, 2), pitchCam + entre(rng, -2, 2), rng() < 0.3 ? 4 : 0);
+    o.arma.atualizar(entre(rng, 0, 0.3), yawCam + entre(rng, -2, 2), pitchCam + entre(rng, -2, 2));
     if (rng() < 0.15) o.arma.disparar();
     o.arma.desenhar(renderer);
   }

@@ -3,7 +3,7 @@ import { brilho, chapado } from './blockout';
 
 /**
  * Pistola em primeira pessoa, desenhada numa cena/câmera próprias (por cima do mapa, sem atravessar paredes).
- * Recuo e clarão no tiro, balanço com o movimento da mira e ao andar.
+ * Recuo e clarão no tiro e balanço com o movimento da mira.
  */
 export class Arma {
   readonly cena = new THREE.Scene();
@@ -54,16 +54,16 @@ export class Arma {
     this.clarao.scale.setScalar(0.13 + Math.random() * 0.07);
   }
 
-  /** dt em segundos; velocidade horizontal do jogador em m/s (para o balanço da caminhada). */
-  atualizar(dt: number, yaw: number, pitch: number, velocidade: number): void {
+  /** dt em segundos. O jogador não anda: só o balanço da mira e uma respiração leve. */
+  atualizar(dt: number, yaw: number, pitch: number): void {
     // balanço ao mirar: a arma "atrasa" um pouco em relação à câmera
     const dyaw = yaw - this.ultimo.yaw, dpitch = pitch - this.ultimo.pitch;
     this.ultimo = { yaw, pitch };
     this.sway.x = THREE.MathUtils.clamp(this.sway.x * 0.85 + dyaw * 0.004, -0.03, 0.03);
     this.sway.y = THREE.MathUtils.clamp(this.sway.y * 0.85 - dpitch * 0.004, -0.03, 0.03);
-    // balanço ao andar
-    this.fase += dt * (velocidade > 0.2 ? 9 : 1.4);
-    const amp = velocidade > 0.2 ? 0.012 : 0.003;
+    // respiração
+    this.fase += dt * 1.4;
+    const amp = 0.003;
     const bobX = Math.sin(this.fase) * amp, bobY = Math.abs(Math.cos(this.fase)) * amp;
     // recuo amortecido
     this.recuo = Math.max(0, this.recuo - dt * 9);

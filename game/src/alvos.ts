@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { direcao } from './angulos';
 import { JOGO, type Classe } from './config';
-import { animarModelo, criarDrone, criarRefem } from './modelos';
+import { acenderEsfera, COR_ALVO, criarEsfera, criarRefem, hitboxAlvo } from './modelos';
 
 export interface Alvo {
   id: number;
@@ -10,24 +10,32 @@ export interface Alvo {
   yaw: number;
   pitch: number;
   dist: number;
+  raioM: number;        // raio da hitbox em metros (já com a escala)
   raioGraus: number;
   nasceu: number;       // ms desde o início da sessão
   escala: number;       // multiplicador de tamanho (treino sugerido pelo coach)
   vidaMs: number;
   obj: THREE.Object3D;
+  celula?: number;      // grade: casa da parede
 }
 
+interface Fagulha { obj: THREE.Mesh; vel: THREE.Vector3; ate: number }
+
+const POP_MS = 80;
+
 /**
- * Cria e gerencia os alvos. Usa modelos GLB em /models/{classe}.glb quando existirem
- * (ex.: gerados numa ferramenta 3D); senão usa os modelos feitos em código (modelos.ts).
+ * Cria e gerencia os alvos. Usa modelos GLB em /models/{classe}.glb quando existirem;
+ * senão usa os modelos feitos em código (modelos.ts). O acerto vale só pela hitbox.
  */
 export class Alvos {
   readonly grupo = new THREE.Group();
   private modelos: Partial<Record<Classe, THREE.Object3D>> = {};
   private ativos = new Map<number, Alvo>();
   private proximoId = 0;
+  private fagulhas: Fagulha[] = [];
+  private geoFagulha = new THREE.SphereGeometry(0.05, 6, 4);
 
-  constructor(cena: THREE.Scene, private olho: THREE.Vector3) {
+  constructor(private cena: THREE.Scene, private olho: THREE.Vector3) {
     cena.add(this.grupo);
   }
 
@@ -38,31 +46,55 @@ export class Alvos {
         const gltf = await loader.loadAsync(`/models/${c}.glb`);
         this.modelos[c] = normalizarModelo(gltf.scene, c === 'inimigo' ? JOGO.alvo.raioInimigo : JOGO.alvo.raioRefem);
       } catch {
-        /* sem modelo: usa o placeholder */
+        /* sem modelo: usa o feito em código */
       }
     }));
   }
 
-  criar(classe: Classe, yaw: number, pitch: number, dist: number, agora: number, escala = 1): Alvo {
-    const raioBase = classe === 'inimigo' ? JOGO.alvo.raioInimigo : JOGO.alvo.raioRefem;
-    const raio = raioBase * escala;
-    const obj = this.modelos[classe]?.clone(true) ?? (classe === 'inimigo' ? criarDrone(raioBase) : criarRefem(raioBase));
-    if (this.modelos[classe]) obj.userData.visual = obj.children[0];
+  /**
+   * Cria um alvo. `raio` em metros (padrão: o da classe); `escala` multiplica tudo (treino do coach).
+   * O objeto é criado no tamanho `raio` e a escala vai no transform, igual para visual e hitbox.
+   */
+  criar(classe: Classe, yaw: number, pitch: number, dist: number, agora: number, o: { raio?: number; escala?: number; vidaMs?: number } = {}): Alvo {
+    const raioBase = o.raio ?? (classe === 'inimigo' ? JOGO.alvo.raioInimigo : JOGO.alvo.raioRefem);
+    const escala = o.escala ?? 1;
+    let obj: THREE.Object3D;
+    if (this.modelos[classe]) {
+      obj = this.modelos[classe]!.clone(true);
+      obj.userData.visual = obj.children[0];
+      obj.children[0].scale.multiplyScalar(raioBase / (classe === 'inimigo' ? JOGO.alvo.raioInimigo : JOGO.alvo.raioRefem));
+      obj.add(hitboxAlvo(classe, raioBase));   // modelo externo também acerta só pela hitbox padrão
+    } else {
+      obj = classe === 'inimigo' ? criarEsfera(raioBase) : criarRefem(raioBase);
+    }
     obj.position.copy(direcao(yaw, pitch).multiplyScalar(dist).add(this.olho));
     obj.lookAt(this.olho);
     obj.userData.alvoId = this.proximoId;
     obj.scale.setScalar(0.01);
     this.grupo.add(obj);
+    const raioM = raioBase * escala;
     const alvo: Alvo = {
-      id: this.proximoId++, classe, yaw, pitch, dist,
-      raioGraus: Math.atan(raio / dist) * 180 / Math.PI,
+      id: this.proximoId++, classe, yaw, pitch, dist, raioM,
+      raioGraus: (Math.atan(raioM / dist) * 180) / Math.PI,
       nasceu: agora,
       escala,
-      vidaMs: classe === 'inimigo' ? JOGO.alvo.vidaMs : JOGO.alvo.vidaRefemMs,
+      vidaMs: o.vidaMs ?? (classe === 'inimigo' ? JOGO.alvo.vidaMs : JOGO.alvo.vidaRefemMs),
       obj,
     };
     this.ativos.set(alvo.id, alvo);
     return alvo;
+  }
+
+  /** Move o alvo (rastreio) para outro ângulo, na mesma distância. */
+  mover(a: Alvo, yaw: number, pitch: number): void {
+    a.yaw = yaw;
+    a.pitch = pitch;
+    a.obj.position.copy(direcao(yaw, pitch).multiplyScalar(a.dist).add(this.olho));
+    a.obj.lookAt(this.olho);
+  }
+
+  acender(a: Alvo, aceso: boolean): void {
+    acenderEsfera(a.obj, aceso);
   }
 
   remover(id: number): void {
@@ -70,6 +102,23 @@ export class Alvos {
     if (!a) return;
     this.grupo.remove(a.obj);
     this.ativos.delete(id);
+  }
+
+  /** Remove o alvo com um estouro de fagulhas (feedback do acerto). */
+  estourar(id: number): void {
+    const a = this.ativos.get(id);
+    if (!a) return;
+    const centro = a.obj.position.clone();
+    const cor = a.classe === 'inimigo' ? COR_ALVO : 0x3aa0ff;
+    const ate = performance.now() + 260;
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(this.geoFagulha, new THREE.MeshBasicMaterial({ color: cor, transparent: true }));
+      m.position.copy(centro);
+      const vel = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(3 + Math.random() * 3);
+      this.cena.add(m);
+      this.fagulhas.push({ obj: m, vel, ate });
+    }
+    this.remover(id);
   }
 
   limpar(): void {
@@ -80,15 +129,26 @@ export class Alvos {
     return [...this.ativos.values()];
   }
 
-  /** Animação de entrada (pop) e leve pulsação do inimigo. */
+  /** Animação de entrada (pop) e fagulhas dos estouros. */
   atualizar(agora: number): void {
     for (const a of this.ativos.values()) {
-      const idade = agora - a.nasceu;
-      const pop = Math.min(1, idade / 80);
-      const pulso = a.classe === 'inimigo' ? 1 + 0.04 * Math.sin(idade / 70) : 1;
-      a.obj.scale.setScalar(pop * pulso * a.escala);
-      animarModelo(a.obj, idade);
+      const pop = Math.min(1, (agora - a.nasceu) / POP_MS);
+      a.obj.scale.setScalar(Math.max(0.01, pop) * a.escala);
     }
+    if (!this.fagulhas.length) return;
+    const t = performance.now();
+    this.fagulhas = this.fagulhas.filter((f) => {
+      if (t >= f.ate) {
+        this.cena.remove(f.obj);
+        (f.obj.material as THREE.Material).dispose();
+        return false;
+      }
+      f.obj.position.addScaledVector(f.vel, 1 / 60);
+      const resta = (f.ate - t) / 260;
+      (f.obj.material as THREE.MeshBasicMaterial).opacity = resta;
+      f.obj.scale.setScalar(resta);
+      return true;
+    });
   }
 
   /**
@@ -119,10 +179,14 @@ export class Alvos {
     return out;
   }
 
-  /** Raycast pelo centro da tela: devolve o alvo atingido (se houver). */
+  /**
+   * Raycast pelo centro da tela: devolve o alvo atingido (se houver).
+   * Só a hitbox conta (o visual pode ter partes para fora): é a mesma geometria que o backend confere.
+   */
   atingido(raycaster: THREE.Raycaster): Alvo | null {
     const hits = raycaster.intersectObjects(this.grupo.children, true);
     for (const h of hits) {
+      if (!h.object.userData.hitbox) continue;
       let o: THREE.Object3D | null = h.object;
       while (o && o.userData.alvoId === undefined) o = o.parent;
       if (o) return this.ativos.get(o.userData.alvoId) ?? null;

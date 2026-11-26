@@ -1,4 +1,4 @@
-import { API, type Modo } from './config';
+import { API, type Cenario, type Modo } from './config';
 
 export class ErroApi extends Error {
   constructor(public status: number, public detalhe: unknown) {
@@ -27,12 +27,15 @@ export async function online(): Promise<boolean> {
 }
 
 export interface Jogador { player_id: string; apelido: string; ranqueado_disponivel: boolean }
-export interface Sessao { session_id: string; modo: Modo; seed: number; duracao_s: number; ranqueado: boolean }
+export interface Sessao {
+  session_id: string; modo: Modo; seed: number; duracao_s: number; ranqueado: boolean;
+  fases: { cenario: Cenario; duracao_s: number }[];
+}
 export interface LinhaRanking { pos: number; apelido: string; session_id: string; score: number; precisao: number; reacao_ms: number; status: string }
 
 export const api = {
   cadastrar: (d: { apelido: string; nome: string; contato: string; rank_declarado: string; consentimento: boolean }) =>
     req<Jogador>('/api/players', d),
-  novaSessao: (d: { player_id?: string; modo?: Modo; ranqueado: boolean; duracao_s?: number; bot?: boolean }) => req<Sessao>('/api/sessions', d),
+  novaSessao: (d: { player_id?: string; modo?: Cenario; ranqueado: boolean; duracao_s?: number; bot?: boolean }) => req<Sessao>('/api/sessions', d),
   ranking: (limite = 100) => req<LinhaRanking[]>(`/api/leaderboard?limite=${limite}`),
 };

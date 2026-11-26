@@ -6,11 +6,11 @@ import { DEG } from './angulos';
 import { api, ErroApi, online, type Jogador } from './api';
 import { criarArena } from './arena';
 import { som } from './audio';
-import { JOGO, type Modo } from './config';
-import { Jogador as Movimento } from './jogador';
+import { DURACAO_TREINO_S, FASES_RANQUEADA, INFO, JOGO, type Cenario, type Modo } from './config';
 import { Mira } from './mira';
 import { gerarQuadro } from './dataset';
-import { Partida, type ResultadoPartida } from './partida';
+import { ilustracao } from './ilustracoes';
+import { Partida, type Fase, type PlacarFase, type ResultadoPartida, type UIPartida } from './partida';
 import { Tutorial, type PassoUI } from './tutorial';
 
 // ------------------------------------------------------------------ cena 3D
@@ -30,14 +30,13 @@ palco.appendChild(renderer.domElement);
 
 const cena = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(fovVertical(JOGO.fov), window.innerWidth / window.innerHeight, 0.1, 120);   // near/far justos = menos z-fighting
-const olho = new THREE.Vector3(0, JOGO.alturaOlhos, 0);
+const olho = new THREE.Vector3(0, JOGO.alturaOlhos, 0);   // o jogador não anda: só o mouse mexe
 camera.position.copy(olho);
 camera.rotation.order = 'YXZ';
 criarArena(cena);
 
 const arma = new Arma(cena, camera);
 arma.redimensionar(window.innerWidth / window.innerHeight);
-const movimento = new Movimento(olho);
 const alvos = new Alvos(cena, olho);
 void alvos.carregarModelos();
 const mira = new Mira(renderer.domElement);
@@ -47,10 +46,10 @@ const bot = new BotVisao(renderer.domElement, document.getElementById('visao-bot
 void bot.carregar().then((ok) => {
   document.querySelectorAll<HTMLButtonElement>('.btn-bot').forEach((b) => { b.disabled = !ok; });
   document.getElementById('nota-bot')!.textContent = ok
-    ? 'O bot joga a ranqueada vendo só a tela. No fim, veja se o anti-cheat percebeu.'
+    ? 'O bot joga as 3 fases da ranqueada vendo só a tela. No fim, veja se o anti-cheat percebeu.'
     : 'Modelo YOLO não encontrado (game/public/models/yolo_alvos.onnx).';
 });
-const tutorial = new Tutorial(camera, mira, alvos, movimento);
+const tutorial = new Tutorial(camera, mira, alvos);
 tutorial.aoDisparo = () => arma.disparar();
 
 /** FOV horizontal (padrão dos jogos) -> FOV vertical do Three.js, conforme a proporção da tela. */
@@ -67,17 +66,16 @@ window.addEventListener('resize', () => {
   arma.redimensionar(window.innerWidth / window.innerHeight);
 });
 
+const miraCentro = document.getElementById('mira-centro')!;
 let ultimoQuadro = performance.now();
 function loop(agora: number): void {
   const dt = Math.min(0.05, (agora - ultimoQuadro) / 1000);
   ultimoQuadro = agora;
-  movimento.atualizar(dt, mira.yaw);
-  camera.position.copy(olho);
   partida.tick(agora);
   tutorial.tick();
-  atualizarTeclas();
+  miraCentro.classList.toggle('na-mira', partida.naMira || tutorial.naMira);
   camera.rotation.set(mira.pitch * DEG, mira.yaw * DEG, 0);
-  arma.atualizar(dt, mira.yaw, mira.pitch, movimento.velocidade);
+  arma.atualizar(dt, mira.yaw, mira.pitch);
   renderer.clear();
   renderer.render(cena, camera);
   arma.desenhar(renderer);
@@ -102,7 +100,7 @@ if (modoDataset) {
 
 // ------------------------------------------------------------------ UI
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const telas = ['menu', 'cadastro', 'pronto', 'contagem', 'pausa', 'resultado', 'tutorial-fim'];
+const telas = ['menu', 'cadastro', 'pronto', 'briefing', 'resumo-fase', 'contagem', 'pausa', 'resultado', 'tutorial-fim'];
 function mostrar(id: string | null): void {
   for (const t of telas) $(t).classList.toggle('oculto', t !== id);
 }
@@ -112,48 +110,56 @@ function toast(msg: string): void {
   el.classList.remove('oculto');
   window.setTimeout(() => el.classList.add('oculto'), 4000);
 }
+const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+const pct = (v: number | null | undefined) => (v == null ? '—' : `${Math.round(v * 100)}%`);
 
-interface Drill { modo: Modo; tamanho_alvo: number; duracao_s: number }
-interface Pendente { modo: Modo; ranqueado: boolean; jogador?: Jogador; drill?: Drill; bot?: 'rage' | 'humanizado' }
+// ícones dos treinos no menu e etiquetas "estilo Gridshot" (cenário famoso em que cada fase se inspira)
+document.querySelectorAll<HTMLElement>('.ico[data-ico]').forEach((el) => { el.innerHTML = ilustracao(el.dataset.ico as Cenario); });
+document.querySelectorAll<HTMLElement>('[data-ref]').forEach((el) => { el.textContent = INFO[el.dataset.ref as Cenario].referencia ?? ''; });
+const chipRef = (c: Cenario, classe = '') => (INFO[c].referencia ? `<span class="ref-chip ${classe}">${esc(INFO[c].referencia)}</span>` : '');
+
+interface Drill { modo: Cenario; tamanho_alvo: number; duracao_s: number }
+interface Pendente { modo: Modo; fases: Fase[]; ranqueado: boolean; jogador?: Jogador; drill?: Drill; bot?: 'rage' | 'humanizado' }
 let pendente: Pendente | null = null;
 let servidorOnline = false;
 let drillSugerido: Drill | null = null;
 
 async function checarServidor(): Promise<void> {
   servidorOnline = await online();
-  $('status-servidor').textContent = servidorOnline
-    ? 'IA conectada: as partidas são analisadas e contam para o ranking.'
-    : 'Backend offline: treino local, sem ranking e sem análises.';
+  const chip = $('status-servidor');
+  chip.dataset.estado = servidorOnline ? 'online' : 'offline';
+  chip.textContent = servidorOnline ? 'IA conectada · ranking ativo' : 'IA offline · só treino local';
+  chip.title = servidorOnline ? 'As partidas são analisadas pelas IAs e contam para o ranking.' : 'Sem o backend: treino local, sem ranking e sem análises.';
+  document.querySelector('[data-acao="ranqueado"]')?.classList.toggle('indisponivel', !servidorOnline);
 }
 void checarServidor();
 
 document.body.addEventListener('click', (e) => {
-  const acao = (e.target as HTMLElement).closest<HTMLElement>('[data-acao]')?.dataset.acao;
+  const el = (e.target as HTMLElement).closest<HTMLElement>('[data-acao]');
+  const acao = el?.dataset.acao;
   if (!acao) return;
   switch (acao) {
     case 'ranqueado':
       if (!servidorOnline) return toast('A ranqueada precisa do backend ligado.');
       mostrar('cadastro');
       break;
-    case 'treino-flick': prepararTreino('flick'); break;
-    case 'treino-refem': prepararTreino('refem'); break;
+    case 'treino': void prepararTreino(el!.dataset.cenario as Cenario); break;
     case 'voltar': case 'menu': mostrar('menu'); void checarServidor(); break;
-    case 'de-novo': prepararTreino(pendente?.modo === 'flick' ? 'flick' : 'refem'); break;
+    case 'de-novo': void prepararTreino(pendente && !pendente.ranqueado && !pendente.bot ? pendente.fases[0].cenario : 'grade'); break;
     case 'bot-rage': case 'bot-humanizado': {
       const perfil = acao === 'bot-rage' ? 'rage' : 'humanizado';
-      pendente = { modo: 'refem', ranqueado: false, bot: perfil };
-      $('pronto-titulo').textContent = `Aimbot YOLO (${perfil}) · mesmo cenário da ranqueada`;
-      $('regra-refem').classList.remove('oculto');
-      mostrar('pronto');
+      pendente = { modo: 'ranqueada', fases: FASES_RANQUEADA, ranqueado: false, bot: perfil };
+      mostrarPronto(`Aimbot YOLO · ${perfil}`, 'O bot joga as mesmas 3 fases da ranqueada, vendo só a imagem da tela.');
       break;
     }
     case 'tutorial': void iniciarTutorial(); break;
     case 'sair-tutorial': tutorial.cancelar(); break;
     case 'treino-coach':
-      if (drillSugerido) prepararTreino(drillSugerido.modo, drillSugerido);
+      if (drillSugerido) void prepararTreino(drillSugerido.modo, drillSugerido);
       break;
     case 'comecar': void comecar(); break;
     case 'voltar-jogo': void mira.travar(); break;
+    case 'sair-treino': sairDoTreino(); break;
   }
 });
 
@@ -161,6 +167,13 @@ $('sens').addEventListener('change', (e) => {
   const v = parseFloat((e.target as HTMLInputElement).value);
   if (v > 0) mira.sens = v;
 });
+// botões − / + da sensibilidade
+document.querySelectorAll<HTMLButtonElement>('[data-sens]').forEach((b) => b.addEventListener('click', () => {
+  const campo = $<HTMLInputElement>('sens');
+  const v = Math.min(5, Math.max(0.1, Math.round((parseFloat(campo.value || '1') + parseFloat(b.dataset.sens!)) * 100) / 100));
+  campo.value = v.toFixed(2);
+  mira.sens = v;
+}));
 
 $('form-cadastro').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -172,70 +185,211 @@ $('form-cadastro').addEventListener('submit', async (e) => {
     rank_declarado: String(f.get('rank_declarado')),
     consentimento: f.get('consentimento') === 'on',
   };
+  let jogador: Jogador;
   try {
-    const jogador = await api.cadastrar(dados);
-    pendente = { modo: 'refem', ranqueado: true, jogador };
+    jogador = await api.cadastrar(dados);
   } catch (err) {
     const d = err instanceof ErroApi ? (err.detalhe as Record<string, unknown>) : null;
-    if (d?.erro === 'contato_ja_cadastrado') {
-      if (!d.ranqueado_disponivel) return toast(`${d.apelido} já usou a tentativa ranqueada.`);
-      pendente = { modo: 'refem', ranqueado: true, jogador: { player_id: String(d.player_id), apelido: String(d.apelido), ranqueado_disponivel: true } };
-    } else {
-      return toast('Não foi possível cadastrar. Confira os dados.');
-    }
+    if (d?.erro !== 'contato_ja_cadastrado') return toast('Não foi possível cadastrar. Confira os dados.');
+    if (!d.ranqueado_disponivel) return toast(`${d.apelido} já usou a tentativa ranqueada.`);
+    jogador = { player_id: String(d.player_id), apelido: String(d.apelido), ranqueado_disponivel: true };
   }
-  $('pronto-titulo').textContent = `Ranqueada · ${pendente.jogador!.apelido}`;
-  $('regra-refem').classList.remove('oculto');
-  mostrar('pronto');
+  pendente = { modo: 'ranqueada', fases: FASES_RANQUEADA, ranqueado: true, jogador };
+  mostrarPronto(`Ranqueada · ${jogador.apelido}`, '');
 });
 
-function prepararTreino(modo: Modo, drill?: Drill): void {
-  pendente = { modo, ranqueado: false, drill };
-  $('pronto-titulo').textContent = (modo === 'flick' ? 'Treino · Flick' : 'Treino · Refém') + (drill ? ' · sugerido pelo coach' : '');
-  $('regra-refem').classList.toggle('oculto', modo !== 'refem');
+/** Visão geral antes da ranqueada: as fases em ordem, quanto tempo e como a pontuação soma. */
+function mostrarPronto(titulo: string, nota: string): void {
+  const fases = pendente!.fases;
+  const totalS = fases.reduce((s, f) => s + f.duracaoS, 0);
+  $('pronto-eyebrow').textContent = `${fases.length} fases · ${totalS} s de jogo`;
+  $('pronto-titulo').textContent = titulo;
+  $('pronto-fases').innerHTML = fases.map((f, i) => `
+    <li><span class="num">FASE ${i + 1} · ${f.duracaoS} s</span><div class="ico">${ilustracao(f.cenario)}</div>
+      <b>${esc(INFO[f.cenario].nome)}</b>${chipRef(f.cenario)}<span>${esc(INFO[f.cenario].resumo)}</span></li>`).join('');
+  $('pronto-nota').textContent = nota || 'Antes de cada fase aparece a explicação. Pontuação final = soma das fases. Esc libera o mouse.';
+  // a ranqueada é um compromisso: o botão e o aviso dizem que a tentativa começa a contar aqui
+  const ranqueada = !!pendente?.ranqueado;
+  $('pronto-ok').textContent = ranqueada ? 'Começar · usar minha tentativa' : pendente?.bot ? 'Iniciar demonstração' : 'Começar';
+  $('pronto-aviso').classList.toggle('oculto', !ranqueada);
   mostrar('pronto');
+}
+
+async function prepararTreino(cenario: Cenario, drill?: Drill): Promise<void> {
+  pendente = { modo: cenario, fases: [{ cenario, duracaoS: drill?.duracao_s ?? DURACAO_TREINO_S }], ranqueado: false, drill };
+  await comecar();
+}
+
+// ------------------------------------------------------------------ telas entre as fases
+let continuarAgora: (() => void) | null = null;
+
+/**
+ * Espera um clique para seguir. Com a mira travada (Pointer Lock), qualquer clique vale;
+ * sem trava, o clique na tela pede a trava. No aimbot, segue sozinho depois de `autoMs`.
+ */
+function esperarClique(tela: HTMLElement, autoMs?: number): Promise<void> {
+  return new Promise((ok) => {
+    let feito = false;
+    const fim = () => {
+      if (feito) return;
+      feito = true;
+      document.removeEventListener('mousedown', aoMouse, true);
+      tela.removeEventListener('click', aoClique);
+      window.clearTimeout(timer);
+      continuarAgora = null;
+      ok();
+    };
+    const aoMouse = (e: MouseEvent) => { if (mira.travado && e.button === 0) fim(); };
+    const aoClique = async (e: MouseEvent) => {
+      if ((e.target as HTMLElement).closest('[data-sair]')) return;   // o botão de voltar não começa a fase
+      if (!pendente?.bot) await mira.travar();
+      fim();
+    };
+    document.addEventListener('mousedown', aoMouse, true);
+    tela.addEventListener('click', aoClique);
+    const timer = autoMs ? window.setTimeout(fim, autoMs) : undefined;
+    continuarAgora = fim;
+  });
+}
+
+function progressoFases(el: HTMLElement, fases: Fase[], atual: number, feitas: number): void {
+  el.classList.toggle('oculto', fases.length < 2);
+  el.innerHTML = fases.map((f, i) => `<span class="${i < feitas ? 'feita' : i === atual ? 'atual' : ''}">${i + 1}. ${esc(INFO[f.cenario].nome)}</span>`).join('');
+}
+
+let faseIndice = 0;
+let totalAnterior = 0;
+
+const ui: UIPartida = {
+  async antesDaFase(i, fase) {
+    const fases = pendente!.fases;
+    faseIndice = i;
+    if (i === 0) totalAnterior = 0;
+    $('hud').classList.add('oculto');
+    $('mira-centro').classList.add('oculto');
+    const info = INFO[fase.cenario];
+    progressoFases($('brief-prog'), fases, i, i);
+    $('brief-num').textContent = fases.length > 1 ? `Fase ${i + 1} de ${fases.length} · ${fase.duracaoS} s` : `Treino · ${fase.duracaoS} s`;
+    $('brief-titulo').textContent = info.nome;
+    $('brief-ref').textContent = info.referencia ?? '';
+    const podeSair = !pendente?.ranqueado && !pendente?.bot;
+    $('brief-voltar').classList.toggle('oculto', !podeSair);
+    $('brief-ilustra').innerHTML = ilustracao(fase.cenario);
+    $('brief-regras').innerHTML = info.regras.map((r) => `<li>${esc(r)}</li>`).join('');
+    $('brief-pontos').textContent = info.pontos;
+    $('brief-ok').textContent = pendente?.bot ? 'O aimbot começa sozinho…' : 'Clique para começar';
+    $('brief-nota').textContent = pendente?.ranqueado
+      ? 'Sua tentativa já começou: siga até o fim · a contagem de 3 s vem depois do clique'
+      : mira.travado ? 'Clique em qualquer lugar para começar · Esc e depois Voltar para sair' : 'A contagem de 3 s começa depois do clique · Esc volta ao menu';
+    mostrar('briefing');
+    await esperarClique($('briefing'), pendente?.bot ? 2500 : undefined);
+    if (partida.cancelada) return;
+    await contagem(info.nome);
+    mostrar(null);
+    progressoFases($('hud-fases'), fases, i, i);
+    $('hud-fase').textContent = info.nome;
+    $('hud-rot-dir').textContent = info.estatistica === 'no_alvo' ? 'Na mira' : 'Precisão';
+    $('hud-score').textContent = '0';
+    $('hud-prec').textContent = '—';
+    $('hud-sub-dir').textContent = '';
+    $('hud-total').textContent = fases.length > 1 && i > 0 ? `total ${totalAnterior}` : '';
+    $('hud').classList.remove('oculto');
+    $('mira-centro').classList.remove('oculto');
+  },
+
+  async depoisDaFase(i, fase, placar, total) {
+    const fases = pendente!.fases;
+    totalAnterior = total;
+    $('hud').classList.add('oculto');
+    $('mira-centro').classList.add('oculto');
+    progressoFases($('resumo-prog'), fases, i + 1, i + 1);
+    $('resumo-num').textContent = `Fase ${i + 1} concluída · ${INFO[fase.cenario].nome}`;
+    $('resumo-score').textContent = String(placar.score);
+    $('resumo-stats').innerHTML = statsFase(placar).map(([k, v]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
+    $('resumo-total').textContent = String(total);
+    $('resumo-ok').textContent = `Próxima fase: ${INFO[fases[i + 1].cenario].nome}`;
+    mostrar('resumo-fase');
+    som.largada();
+    await esperarClique($('resumo-fase'), pendente?.bot ? 3000 : undefined);
+  },
+};
+
+/** Os 3 números que resumem uma fase (tela entre fases). */
+function statsFase(p: PlacarFase): [string, string][] {
+  if (p.cenario === 'rastreio') {
+    return [['Na mira', pct(p.fracaoNoAlvo)], ['Tempo na mira', `${(p.noAlvoMs / 1000).toFixed(1)} s`], ['Duração', `${p.duracaoS} s`]];
+  }
+  return [
+    ['Acertos', String(p.acertos)],
+    ['Precisão', pct(p.precisao)],
+    [p.cenario === 'refem' ? 'Reféns' : 'Reação média', p.cenario === 'refem' ? String(p.acertosRefem) : p.reacaoMediaMs ? `${Math.round(p.reacaoMediaMs)} ms` : '—'],
+  ];
 }
 
 async function comecar(): Promise<void> {
   if (!pendente) return;
-  if (!pendente.bot) await mira.travar();
   let sessionId: string | null = null;
   let seed = Math.floor(Math.random() * 2 ** 31);
-  let duracaoS = pendente.drill?.duracao_s ?? 30;
   let modo = pendente.modo;
   if (servidorOnline) {
     try {
-      const s = await api.novaSessao({ player_id: pendente.jogador?.player_id, modo, ranqueado: pendente.ranqueado, duracao_s: pendente.drill?.duracao_s, bot: !!pendente.bot });
-      ({ session_id: sessionId, seed, duracao_s: duracaoS, modo } = s);
+      const s = await api.novaSessao({
+        player_id: pendente.jogador?.player_id, modo: pendente.ranqueado || pendente.bot ? undefined : pendente.fases[0].cenario,
+        ranqueado: pendente.ranqueado, duracao_s: pendente.drill?.duracao_s, bot: !!pendente.bot,
+      });
+      sessionId = s.session_id;
+      seed = s.seed;
+      modo = s.modo;
+      pendente.fases = s.fases.map((f) => ({ cenario: f.cenario, duracaoS: f.duracao_s }));
     } catch (err) {
       document.exitPointerLock();
       mostrar('menu');
       return toast(err instanceof ErroApi && err.status === 409 ? 'Tentativa ranqueada já usada.' : 'Erro ao criar a partida.');
     }
+  } else if (pendente.ranqueado || pendente.bot) {
+    mostrar('menu');
+    return toast('A ranqueada precisa do backend ligado.');
   }
-  await contagem();
-  mostrar(null);
-  $('hud').classList.remove('oculto');
-  $('mira-centro').classList.remove('oculto');
-  $('hud-modo').textContent = pendente.bot ? `Aimbot YOLO · ${pendente.bot}` : pendente.ranqueado ? `Ranqueada · ${pendente.jogador!.apelido}` : `Treino · ${modo}`;
+  $('hud-modo').textContent = pendente.bot ? `Aimbot YOLO · ${pendente.bot}` : pendente.ranqueado ? `Ranqueada · ${pendente.jogador!.apelido}` : 'Treino livre';
   if (pendente.bot) { bot.perfil = pendente.bot; bot.ligar(); }
-  movimento.reiniciar();
-  movimento.livre = !pendente.ranqueado && !pendente.bot;   // ranqueada e bot: todos do mesmo lugar
-  mostrarTeclas(movimento.livre ? 'dica' : null);
   drillSugerido = null;
   $('btn-coach').classList.add('oculto');
-  const res = await partida.iniciar({ sessionId, modo, seed, duracaoS, ranqueado: pendente.ranqueado, escalaAlvo: pendente.drill?.tamanho_alvo,
-                                     extraInicio: pendente.bot ? { bot_perfil: pendente.bot } : undefined });
+  const res: ResultadoPartida = await partida.iniciar({
+    sessionId, modo, seed, fases: pendente.fases, ranqueado: pendente.ranqueado, escalaAlvo: pendente.drill?.tamanho_alvo,
+    extraInicio: pendente.bot ? { bot_perfil: pendente.bot } : undefined,
+  }, ui);
   bot.desligar();
-  mostrarTeclas(null);
   $('hud').classList.add('oculto');
   $('mira-centro').classList.add('oculto');
   document.exitPointerLock();
+  if (res.cancelada) {
+    mostrar('menu');
+    void checarServidor();
+    return toast('Treino encerrado. Nada foi salvo.');
+  }
   await mostrarResultado(res);
 }
 
-function contagem(): Promise<void> {
+/** Sai do treino em andamento (na tela de explicação ou na pausa) e volta ao menu. A ranqueada não sai. */
+function sairDoTreino(): void {
+  if (!partida.ativa || pendente?.ranqueado || pendente?.bot) return;
+  partida.cancelar();
+  continuarAgora?.();
+}
+
+$('brief-voltar').addEventListener('click', () => sairDoTreino());
+
+// Esc (com o mouse livre): volta uma tela. Nas telas de jogo o próprio navegador usa o Esc para soltar o mouse.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || mira.travado) return;
+  const visivel = (id: string) => !$(id).classList.contains('oculto');
+  if (visivel('briefing')) sairDoTreino();
+  else if (['cadastro', 'pronto', 'tutorial-fim', 'resultado'].some(visivel)) { mostrar('menu'); void checarServidor(); }
+});
+
+function contagem(nome: string): Promise<void> {
   mostrar('contagem');
+  $('contagem-fase').textContent = nome;
   return new Promise((ok) => {
     let n = 3;
     const passo = () => {
@@ -255,15 +409,15 @@ partida.aoCoach = (c) => {
   ultimo.querySelector('span')!.textContent = c.fonte === 'slm' ? 'Coach (SLM)' : 'Coach (regras, SLM indisponível)';
   ultimo.querySelector('b')!.textContent = String(c.texto ?? '');
   const d = c.drill as Drill | undefined;
-  if (d) {
+  if (d && INFO[d.modo]) {
     drillSugerido = d;
     const b = $('btn-coach');
-    b.textContent = `Treino sugerido: ${d.modo === 'flick' ? 'flick' : 'refém'}, alvo ${d.tamanho_alvo}×, ${d.duracao_s} s`;
+    b.textContent = `Treino sugerido pelo coach: ${INFO[d.modo].nome}, alvo ${d.tamanho_alvo}×, ${d.duracao_s} s`;
     b.classList.remove('oculto');
   }
 };
 
-// ------------------------------------------------------------------ tutorial e teclas na tela
+// ------------------------------------------------------------------ HUD, tutorial e pausa
 function hitmarker(refem: boolean): void {
   const h = $('hitmarker');
   h.classList.toggle('refem', refem);
@@ -271,55 +425,42 @@ function hitmarker(refem: boolean): void {
   window.setTimeout(() => h.classList.remove('ativo'), 60);
 }
 
-function mostrarTeclas(modo: 'dica' | 'grande' | null): void {
-  $('teclas').classList.toggle('oculto', modo === null);
-  $('teclas').classList.toggle('grande', modo === 'grande');
-}
-
-const kbds = [...document.querySelectorAll<HTMLElement>('#teclas kbd')];
-function atualizarTeclas(): void {
-  if ($('teclas').classList.contains('oculto')) return;
-  for (const k of kbds) {
-    const ativa = movimento.pressionadas.has(k.dataset.tecla!);
-    k.classList.toggle('ativa', ativa);
-    if (ativa && tutorial.ativo && $('teclas').classList.contains('grande')) k.classList.add('feita');
-  }
-}
-
-tutorial.aoAcerto = (classe) => hitmarker(classe === 'refem');
-tutorial.aoMudar = (ui: PassoUI) => {
-  $('tut-passo').textContent = `${ui.numero}/${ui.total}`;
-  $('tut-titulo').textContent = ui.titulo;
-  $('tut-texto').textContent = ui.texto;
-  $('tut-progresso').style.width = `${Math.round(ui.progresso * 100)}%`;
-  $('tut-aviso').textContent = ui.aviso ?? '';
-  $('tut-aviso').classList.toggle('oculto', !ui.aviso);
-  mostrarTeclas(ui.teclas ? 'grande' : 'dica');
+tutorial.aoAcerto = () => hitmarker(false);
+tutorial.aoMudar = (u: PassoUI) => {
+  $('tut-passo').textContent = `${u.numero}/${u.total}`;
+  $('tut-titulo').textContent = u.titulo;
+  $('tut-texto').textContent = u.texto;
+  $('tut-progresso').style.width = `${Math.round(u.progresso * 100)}%`;
+  $('tut-aviso').textContent = u.aviso ?? '';
+  $('tut-aviso').classList.toggle('oculto', !u.aviso);
 };
 
 async function iniciarTutorial(): Promise<void> {
   pendente = null;
   await mira.travar();
   mostrar(null);
-  kbds.forEach((k) => k.classList.remove('feita'));
   $('tutorial').classList.remove('oculto');
   $('mira-centro').classList.remove('oculto');
-  movimento.reiniciar();
-  movimento.livre = true;
   await tutorial.iniciar();
   $('tutorial').classList.add('oculto');
   $('mira-centro').classList.add('oculto');
-  mostrarTeclas(null);
   document.exitPointerLock();
   mostrar(tutorial.concluido ? 'tutorial-fim' : 'menu');
 }
 
-partida.ouvinte = (ev, p, restante) => {
+partida.ouvinte = (ev, p, restante, fase) => {
   if (ev === 'tick') {
     $('hud-tempo').textContent = (restante / 1000).toFixed(1);
+    $('hud-barra').style.transform = `scaleX(${Math.max(0, restante / (fase.duracaoS * 1000))})`;
     $('hud-score').textContent = String(p.score);
-    $('hud-prec').textContent = p.tiros ? `${Math.round(p.precisao * 100)}%` : '—';
-  } else if (ev === 'acerto' || ev === 'refem') {
+    if (fase.cenario === 'rastreio') {
+      $('hud-prec').textContent = pct(p.fracaoNoAlvo);
+      $('hud-sub-dir').textContent = `${(p.noAlvoMs / 1000).toFixed(1)} s`;
+    } else {
+      $('hud-prec').textContent = p.tiros ? pct(p.precisao) : '—';
+      $('hud-sub-dir').textContent = `${p.acertos} acertos`;
+    }
+  } else {
     hitmarker(ev === 'refem');
   }
   if (ev === 'refem') {
@@ -331,65 +472,85 @@ partida.ouvinte = (ev, p, restante) => {
 
 document.addEventListener('pointerlockchange', () => {
   $('pausa-nota').classList.toggle('oculto', tutorial.ativo);
+  $('pausa-nota').textContent = pendente?.ranqueado
+    ? 'Na ranqueada o tempo continua correndo: volte para terminar sua tentativa.'
+    : 'O tempo continua correndo.';
   $('btn-sair-tutorial').classList.toggle('oculto', !tutorial.ativo);
+  $('btn-sair-treino').classList.toggle('oculto', tutorial.ativo || !!pendente?.ranqueado || !!pendente?.bot);
   if (tutorial.ativo) { mostrar(mira.travado ? null : 'pausa'); return; }
-  if (!partida.ativa || pendente?.bot) return;
-  if (mira.travado) mostrar(null);
-  else mostrar('pausa');
+  if (!partida.emFase || pendente?.bot) return;   // nas telas entre as fases, o clique já pede a trava de novo
+  mostrar(mira.travado ? null : 'pausa');
 });
 
+// ------------------------------------------------------------------ resultado
 /** O anti-cheat nunca acusa: abaixo do limiar, só sinaliza para a equipe revisar o replay. */
 function rotuloAntiCheat(p: number): string {
-  const pct = `${Math.round(p * 100)}% humano`;
-  if (p >= 0.5) return `Humano · ${pct}`;
-  if (p >= 0.2) return `Inconclusivo · ${pct} · a equipe revisa`;
-  return `Movimento atípico · ${pct} · a equipe revisa`;
+  const txt = `${Math.round(p * 100)}% humano`;
+  if (p >= 0.5) return `Humano · ${txt}`;
+  if (p >= 0.2) return `Inconclusivo · ${txt} · a equipe revisa`;
+  return `Movimento atípico · ${txt} · a equipe revisa`;
 }
 
+type StatsSrv = Record<string, number | null> & { fases?: Record<string, Record<string, number | null>> };
+
 async function mostrarResultado(res: ResultadoPartida): Promise<void> {
-  const srv = res.servidor as { score: number; stats: Record<string, number | null>; analises: Record<string, unknown> } | null;
-  const score = srv?.score ?? res.local.score;
+  const srv = res.servidor as { score: number; stats: StatsSrv; analises: Record<string, unknown>; session_id?: string } | null;
   const st = srv?.stats;
-  $('res-titulo').textContent = pendente?.bot ? `Resultado do aimbot YOLO (${pendente.bot})` : pendente?.ranqueado ? 'Resultado da ranqueada' : 'Resultado do treino';
+  const multi = res.fases.length > 1;
+  $('res-titulo').textContent = pendente?.bot ? `Resultado do aimbot YOLO (${pendente.bot})` : pendente?.ranqueado ? 'Resultado da ranqueada' : `Treino · ${INFO[res.fases[0].cenario].nome}`;
   mostrarVeredito(srv?.analises as Record<string, Record<string, unknown> | null> | undefined);
-  $('res-score').textContent = String(score);
-  const prec = st?.precisao ?? res.local.precisao;
-  const reacao = st?.reacao_media_ms ?? res.local.reacaoMediaMs;
-  const itens: [string, string][] = [
-    ['Acertos', String(st?.acertos ?? res.local.acertos)],
-    ['Precisão', `${Math.round((prec ?? 0) * 100)}%`],
-    ['Reação média', reacao ? `${Math.round(reacao)} ms` : '—'],
-    ['Reféns atingidos', String(st?.acertos_refem ?? res.local.acertosRefem)],
-  ];
-  if (st) {
+  $('res-score').textContent = String(srv?.score ?? res.total);
+
+  // um cartão por fase (valores do servidor quando houver; o servidor é o que vale)
+  $('res-fases').classList.toggle('oculto', !multi);
+  $('res-fases').innerHTML = res.fases.map((p) => {
+    const s = st?.fases?.[p.cenario];
+    const score = s?.score ?? p.score;
+    const det = p.cenario === 'rastreio'
+      ? `${pct(s?.fracao_no_alvo ?? p.fracaoNoAlvo)} na mira`
+      : `${s?.acertos ?? p.acertos} acertos · ${pct(s?.precisao ?? p.precisao)}`;
+    return `<div class="cartao-fase"><span class="nome">${esc(INFO[p.cenario].nome)}</span>${chipRef(p.cenario)}<b>${score}</b><span>${esc(det)}</span></div>`;
+  }).join('');
+
+  const unico = res.fases[0];
+  const itens: [string, string][] = [];
+  if (!multi && unico.cenario === 'rastreio') {
+    const s = st?.fases?.rastreio;
+    itens.push(['Na mira', pct(s?.fracao_no_alvo ?? unico.fracaoNoAlvo)], ['Tempo na mira', `${((s?.tempo_no_alvo_ms ?? unico.noAlvoMs) / 1000).toFixed(1)} s`],
+      ['Erro médio', s?.erro_medio_graus != null ? `${s.erro_medio_graus.toFixed(2)}°` : '—']);
+  } else {
+    const reacao = st?.reacao_media_ms ?? unico.reacaoMediaMs;
     itens.push(
-      ['Erro médio', st.erro_medio_graus != null ? `${st.erro_medio_graus.toFixed(2)}°` : '—'],
-      ['Overshoot', st.overshoot_taxa != null ? `${Math.round(st.overshoot_taxa * 100)}%` : '—'],
-      ['Vel. de pico', st.vel_pico_media != null ? `${Math.round(st.vel_pico_media)}°/s` : '—'],
-      ['Alvos perdidos', String(st.timeouts ?? 0)],
+      [multi ? 'Reação (ida e volta)' : 'Reação média', reacao ? `${Math.round(reacao)} ms` : '—'],
+      ['Erro médio', st?.erro_medio_graus != null ? `${st.erro_medio_graus.toFixed(2)}°` : '—'],
+      ['Overshoot', st?.overshoot_taxa != null ? pct(st.overshoot_taxa) : '—'],
+      ['Vel. de pico', st?.vel_pico_media != null ? `${Math.round(st.vel_pico_media)}°/s` : '—'],
     );
+    if (!multi) itens.unshift(['Acertos', String(st?.acertos ?? unico.acertos)], ['Precisão', pct(st?.precisao ?? unico.precisao)]);
+    if (unico.cenario === 'refem' && !multi) itens.push(['Reféns atingidos', String(st?.acertos_refem ?? unico.acertosRefem)]);
   }
-  $('res-stats').innerHTML = itens.map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join('');
+  $('res-stats').innerHTML = itens.map(([k, v]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('');
 
   const an = (srv?.analises ?? {}) as Record<string, Record<string, unknown> | null>;
+  const semTiros = !multi && unico.cenario === 'rastreio';
   const ia: [string, string][] = [
-    ['Rank estimado (MLP)', an.rank ? String(an.rank.faixa) : 'em treinamento'],
-    ['Anti-cheat (LSTM)', an.anticheat ? rotuloAntiCheat(Number(an.anticheat.p_humano)) : 'em treinamento'],
-    ['Diagnóstico da mira (CNN)', an.mira ? String(an.mira.rotulo ?? an.mira.padrao) : 'em treinamento'],
+    ['Rank estimado (MLP)', an.rank ? String(an.rank.faixa) : semTiros ? 'só nas fases de tiro' : 'em treinamento'],
+    ['Anti-cheat (LSTM)', an.anticheat ? rotuloAntiCheat(Number(an.anticheat.p_humano)) : semTiros ? 'só nas fases de tiro' : 'em treinamento'],
+    ['Diagnóstico da mira (CNN)', an.mira ? String(an.mira.rotulo ?? an.mira.padrao) : semTiros ? 'só nas fases de tiro' : 'em treinamento'],
     ['Coach', servidorOnline && res.servidor ? 'analisando a rodada…' : 'disponível com o backend ligado'],
   ];
-  $('res-ia').innerHTML = ia.map(([k]) => `<div class="ia"><span>${k}</span><b></b></div>`).join('');
+  $('res-ia').innerHTML = ia.map(([k]) => `<div class="ia"><span>${esc(k)}</span><b></b></div>`).join('');
   $('res-ia').querySelectorAll('b').forEach((b, i) => { b.textContent = ia[i][1]; });
 
-  $('res-ranking').textContent = '';
+  $('res-ranking').innerHTML = '';
   if (pendente?.ranqueado && servidorOnline) {
     try {
       const top = await api.ranking(100);
-      const sid = (srv as unknown as { session_id?: string })?.session_id;
-      const linha = top.find((l) => l.apelido === pendente!.jogador!.apelido && (!sid || l.session_id === sid));
-      $('res-ranking').textContent = linha ? `Posição no ranking: ${linha.pos}º (validação pela equipe pendente)` : '';
+      const linha = top.find((l) => l.apelido === pendente!.jogador!.apelido && (!srv?.session_id || l.session_id === srv.session_id));
+      if (linha) $('res-ranking').innerHTML = `<b>${linha.pos}º</b>no ranking · validação pela equipe`;
     } catch { /* sem ranking */ }
   }
+  document.querySelector<HTMLButtonElement>('[data-acao="de-novo"]')!.textContent = pendente?.ranqueado || pendente?.bot ? 'Fazer um treino' : 'Treinar de novo';
   mostrar('resultado');
 }
 
@@ -404,12 +565,12 @@ function mostrarVeredito(an: Record<string, Record<string, unknown> | null> | un
     el.innerHTML = '<b>Anti-cheat sem resposta</b>Ligue o backend para a LSTM analisar o movimento do bot.';
     return;
   }
-  const p = Number(ac.p_humano), pct = Math.round(p * 100);
+  const p = Number(ac.p_humano), n = Math.round(p * 100);
   if (p < 0.5) {
-    el.innerHTML = `<b>O anti-cheat percebeu: ${pct}% humano</b>A LSTM olhou o movimento da mira em volta de cada tiro e marcou como ${p < 0.2 ? 'movimento atípico' : 'inconclusivo'}. Num campeonato, a equipe revisaria o replay.`;
+    el.innerHTML = `<b>O anti-cheat percebeu: ${n}% humano</b>A LSTM olhou o movimento da mira em volta de cada tiro e marcou como ${p < 0.2 ? 'movimento atípico' : 'inconclusivo'}. Num campeonato, a equipe revisaria o replay.`;
   } else {
     el.classList.add('passou');
-    el.innerHTML = `<b>Passou como humano: ${pct}%</b>Este perfil imitou bem o movimento de uma pessoa. É por isso que o anti-cheat nunca decide sozinho: a equipe revisa os casos.`;
+    el.innerHTML = `<b>Passou como humano: ${n}%</b>Este perfil imitou bem o movimento de uma pessoa. É por isso que o anti-cheat nunca decide sozinho: a equipe revisa os casos.`;
   }
 }
 
@@ -418,12 +579,14 @@ declare global { interface Window { neuroaim: unknown } }
 window.neuroaim = {
   girar: (dx: number, dy: number) => mira.girar(dx, dy),
   atirar: () => (mira.aoAtirar ? mira.aoAtirar() : partida.atirar()),   // partida ou tutorial, o que estiver ativo
+  continuar: () => continuarAgora?.(),                                  // passa a tela de explicação ou de resumo
   tutorial: () => iniciarTutorial(),
-  estado: () => ({ yaw: mira.yaw, pitch: mira.pitch, ativa: partida.ativa, alvos: alvos.lista().map(({ id, classe, yaw, pitch }) => ({ id, classe, yaw, pitch })) }),
-  iniciarTreino: (modo: Modo = 'refem', seed = 1, duracaoS = 30) => {
-    mostrar(null);
-    $('hud').classList.remove('oculto');
-    $('mira-centro').classList.remove('oculto');
-    return partida.iniciar({ sessionId: null, modo, seed, duracaoS, ranqueado: false });
+  estado: () => ({
+    yaw: mira.yaw, pitch: mira.pitch, ativa: partida.emFase, fase: partida.cenarioAtual, faseIndice, naMira: partida.naMira,
+    alvos: alvos.lista().map(({ id, classe, yaw, pitch, raioGraus }) => ({ id, classe, yaw, pitch, raioGraus })),
+  }),
+  iniciarTreino: (cenario: Cenario = 'grade', seed = 1, duracaoS = 30) => {
+    pendente = { modo: cenario, fases: [{ cenario, duracaoS }], ranqueado: false };
+    return partida.iniciar({ sessionId: null, modo: cenario, seed, fases: pendente.fases, ranqueado: false }, ui);   // use continuar() para passar a explicação
   },
 };

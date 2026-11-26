@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { chapado } from './blockout';
+import type { Classe } from './config';
 
 /**
- * Modelos dos alvos em estilo blockout (formas simples e cores chapadas).
+ * Modelos dos alvos: esfera lisa no estilo dos aim trainers (inimigo) e boneco de blocos (refém).
  * Cada modelo tem uma "hitbox" invisível com o raio de jogo, para o acerto ser justo
  * independentemente do visual. As partes visuais ficam em userData.visual
  * (usadas para calcular a caixa 2D do YOLO).
@@ -10,7 +11,14 @@ import { chapado } from './blockout';
 
 const hitboxMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false });
 
-function hitbox(geo: THREE.BufferGeometry): THREE.Mesh {
+/**
+ * Hitbox invisível de cada classe. Só ela conta no tiro (Alvos.atingido), e o backend refaz a
+ * mesma geometria para conferir os acertos (server/app/auditoria.py). Mudou aqui? Mude lá.
+ */
+export function hitboxAlvo(classe: Classe, raio: number): THREE.Mesh {
+  const geo = classe === 'inimigo'
+    ? new THREE.SphereGeometry(raio, 12, 8)
+    : new THREE.CapsuleGeometry(raio * 0.75, raio * 1.6, 4, 8);
   const m = new THREE.Mesh(geo, hitboxMat);
   m.userData.hitbox = true;
   return m;
@@ -18,20 +26,36 @@ function hitbox(geo: THREE.BufferGeometry): THREE.Mesh {
 
 const sombra = (o: THREE.Object3D) => { o.traverse((c) => { if ((c as THREE.Mesh).isMesh) c.castShadow = true; }); return o; };
 
-/** Inimigo: esfera vermelha facetada com anel branco e miolo escuro virados para o jogador (+Z). */
-export function criarDrone(raio: number): THREE.Group {
+/** Cor do alvo no estilo dos aim trainers: ciano saturado, que contrasta com o cenário cinza. */
+export const COR_ALVO = 0x18cfff;
+const COR_ALVO_ACESO = 0xb8f4ff;
+
+/**
+ * Inimigo: esfera lisa ciano com contorno escuro (fica visível em qualquer fundo).
+ * O material é próprio de cada alvo para o rastreio poder "acender" só o alvo na mira.
+ */
+export function criarEsfera(raio: number): THREE.Group {
   const g = new THREE.Group();
   const visual = new THREE.Group();
-  const corpo = new THREE.Mesh(new THREE.IcosahedronGeometry(raio * 0.92, 1), chapado(0xe8383d, { emissivo: 0x5a0a0c, plano: true, rugosidade: 0.7 }));
-  const anel = new THREE.Mesh(new THREE.TorusGeometry(raio * 0.5, raio * 0.09, 6, 24), chapado(0xffffff, { rugosidade: 0.6 }));
-  anel.position.z = raio * 0.78;
-  const miolo = new THREE.Mesh(new THREE.CylinderGeometry(raio * 0.22, raio * 0.22, raio * 0.1, 16), chapado(0x2a2e35));
-  miolo.rotation.x = Math.PI / 2;
-  miolo.position.z = raio * 0.86;
-  visual.add(corpo, anel, miolo);
-  g.add(sombra(visual), hitbox(new THREE.SphereGeometry(raio, 12, 8)));
+  const mat = new THREE.MeshStandardMaterial({ color: COR_ALVO, emissive: 0x0b8fc4, emissiveIntensity: 0.55, roughness: 0.32, metalness: 0 });
+  const corpo = new THREE.Mesh(new THREE.SphereGeometry(raio * 0.97, 40, 24), mat);
+  const contorno = new THREE.Mesh(new THREE.SphereGeometry(raio, 40, 24), new THREE.MeshBasicMaterial({ color: 0x06222e, side: THREE.BackSide }));
+  contorno.scale.setScalar(1.05);
+  visual.add(corpo, contorno);
+  g.add(sombra(visual), hitboxAlvo('inimigo', raio));
   g.userData.visual = visual;
+  g.userData.material = mat;
   return g;
+}
+
+/** Acende (rastreio: mira em cima) ou apaga a esfera. */
+export function acenderEsfera(obj: THREE.Object3D, aceso: boolean): void {
+  const mat = obj.userData.material as THREE.MeshStandardMaterial | undefined;
+  if (!mat || obj.userData.aceso === aceso) return;
+  obj.userData.aceso = aceso;
+  mat.color.setHex(aceso ? COR_ALVO_ACESO : COR_ALVO);
+  mat.emissive.setHex(aceso ? 0x5fe3ff : 0x0b8fc4);
+  mat.emissiveIntensity = aceso ? 0.9 : 0.55;
 }
 
 /** Refém: boneco de blocos azul com as mãos para cima. */
@@ -57,13 +81,8 @@ export function criarRefem(raio: number): THREE.Group {
     bloco(1.0, 3.2, 1.0, claro, lado * 0.65, -1.2);
   }
   visual.position.y = -u * 1.6;               // centraliza a figura no ponto do alvo
-  g.add(sombra(visual), hitbox(new THREE.CapsuleGeometry(raio * 0.75, raio * 1.6, 4, 8)));
+  g.add(sombra(visual), hitboxAlvo('refem', raio));
   g.userData.visual = visual;
   return g;
 }
 
-/** Animação leve: o inimigo gira devagar no próprio eixo (o anel continua de frente). */
-export function animarModelo(obj: THREE.Object3D, t: number): void {
-  const visual = obj.userData.visual as THREE.Object3D | undefined;
-  if (visual && visual.children.length === 3) visual.children[0].rotation.z = t * 0.0015;
-}

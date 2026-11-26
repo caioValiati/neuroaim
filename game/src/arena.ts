@@ -4,18 +4,19 @@ import { JOGO } from './config';
 
 /**
  * Mapa em estilo blockout (protótipo de nível de FPS): volumes simples, grade de 1 m / 4 m,
- * paleta neutra com um único destaque amarelo. Sem teto, luz suave do céu e uma luz de sol com sombra.
+ * paleta escura e neutra para o alvo ciano se destacar. Sem teto, luz suave do céu e uma luz de sol com sombra.
  *
  * Regra do mapa: nada fica na faixa onde os alvos nascem (até ~50° para cada lado e 18,5 m à frente),
  * para nenhum objeto esconder um alvo. Tudo vai num grupo "mapa" (usado pelo gerador de dataset do YOLO).
  */
+// Paleta escura e neutra (como nos aim trainers): o alvo ciano é a única cor forte na tela.
 const COR = {
-  ceu: 0xdde2e8,
-  piso: 0x9097a0,
-  parede: 0xc3c8cf,
-  estrutura: 0xa9afb7,
-  escuro: 0x40464f,
-  destaque: 0xe2b443,
+  ceu: 0x232830,
+  piso: 0x353b44,
+  parede: 0x434a54,
+  estrutura: 0x4d5560,
+  escuro: 0x1f232a,
+  destaque: 0x8a7440,
 };
 
 export function criarArena(cena: THREE.Scene): THREE.Group {
@@ -24,13 +25,13 @@ export function criarArena(cena: THREE.Scene): THREE.Group {
   mapa.name = 'mapa';
   cena.add(mapa);
   cena.background = new THREE.Color(COR.ceu);
-  cena.fog = new THREE.Fog(COR.ceu, 48, 120);
+  cena.fog = new THREE.Fog(COR.ceu, 40, 110);
 
-  const piso = materialBlockout(COR.piso, { linha: 0x6f757e });
-  const parede = materialBlockout(COR.parede, { linha: 0x9ea4ad });
-  const estrutura = materialBlockout(COR.estrutura, { linha: 0x858b94 });
-  const escuro = materialBlockout(COR.escuro, { forca: 0.4, linha: 0x2c3138 });
-  const destaque = materialBlockout(COR.destaque, { linha: 0xb8902e, forca: 0.7 });
+  const piso = materialBlockout(COR.piso, { linha: 0x2a2f37, forca: 0.8 });
+  const parede = materialBlockout(COR.parede, { linha: 0x383e47, forca: 0.7 });
+  const estrutura = materialBlockout(COR.estrutura, { linha: 0x414852, forca: 0.7 });
+  const escuro = materialBlockout(COR.escuro, { forca: 0.4, linha: 0x181b20 });
+  const destaque = materialBlockout(COR.destaque, { linha: 0x6b5a32, forca: 0.5 });
 
   const bloco = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
@@ -99,27 +100,9 @@ export function criarArena(cena: THREE.Scene): THREE.Group {
   rampa.castShadow = rampa.receiveShadow = true;
   mapa.add(rampa);
 
-  // ---------------------------------------------------------------- área do jogador: contorno pintado no chão
-  const A = JOGO.movimento.area;
-  const tinta = new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-  const faixa = (w: number, d: number, x: number, z: number) => {
-    const f = new THREE.Mesh(new THREE.PlaneGeometry(w, d), tinta);
-    f.rotation.x = -Math.PI / 2;
-    f.position.set(x, 0.005, z);
-    f.receiveShadow = true;
-    mapa.add(f);
-  };
-  const lw = 0.12;
-  faixa(A.xMax - A.xMin + lw, lw, (A.xMin + A.xMax) / 2, A.zMin);
-  faixa(A.xMax - A.xMin + lw, lw, (A.xMin + A.xMax) / 2, A.zMax);
-  faixa(lw, A.zMax - A.zMin, A.xMin, (A.zMin + A.zMax) / 2);
-  faixa(lw, A.zMax - A.zMin, A.xMax, (A.zMin + A.zMax) / 2);
-  faixa(0.6, lw, 0, 0);                                     // cruz no ponto de partida (ranqueada)
-  faixa(lw, 0.6, 0, 0);
-
   // ---------------------------------------------------------------- luz
-  cena.add(new THREE.HemisphereLight(0xf3f6fa, 0x7d776c, 1.9));
-  const sol = new THREE.DirectionalLight(0xffffff, 2.1);
+  cena.add(new THREE.HemisphereLight(0xdfe6ef, 0x3a3f46, 2.2));
+  const sol = new THREE.DirectionalLight(0xffffff, 1.1);   // sol fraco: sombra suave, sem brilho competindo com o alvo
   sol.position.set(-14, 26, 12);
   sol.castShadow = true;
   sol.shadow.mapSize.set(2048, 2048);
