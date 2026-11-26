@@ -1,6 +1,7 @@
 // Gera o dataset do YOLO renderizando quadros do próprio jogo (anotação automática).
 // Uso: node ml/yolo/gerar_dataset.mjs <pasta_saida> <n_quadros> [url_do_jogo]
 // Requer o jogo rodando (npm run dev ou npm run preview) e Playwright instalado.
+// Sem o Chromium do Playwright, use um navegador instalado: PW_CANAL=msedge (ou chrome).
 import { createRequire } from 'module';
 import fs from 'fs';
 import path from 'path';
@@ -11,7 +12,7 @@ const N = parseInt(nArg, 10);
 const VAL = 0.15;
 for (const s of ['train', 'val']) for (const t of ['images', 'labels']) fs.mkdirSync(path.join(saida, t, s), { recursive: true });
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.PW_CANAL ? { channel: process.env.PW_CANAL } : {});
 const page = await browser.newPage({ viewport: { width: 640, height: 640 }, deviceScaleFactor: 1 });
 await page.goto(`${url}/?dataset=1&teste=1`);
 await page.waitForFunction(() => 'neuroaimDataset' in window);
