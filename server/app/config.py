@@ -12,11 +12,32 @@ MODELOS_DIR = Path(os.getenv("NEUROAIM_MODELOS", ROOT / "ml" / "modelos"))   # *
 # PIN da equipe para validar partidas e exportar contatos. TROQUE antes do evento.
 STAFF_PIN = os.getenv("NEUROAIM_STAFF_PIN", "0000")
 
-# Cenário ranqueado: igual para todos (mesma seed, mesmo modo, mesma duração).
-RANKED = {"modo": "refem", "seed": 20261130, "duracao_s": 30}
+# Ranqueada: 3 fases seguidas, iguais para todos (mesma seed e mesma ordem). Pontuação = soma das fases.
+RANKED = {
+    "modo": "ranqueada",
+    "seed": 20261130,
+    "fases": [
+        {"cenario": "grade", "duracao_s": 20},      # estilo Gridshot: 3 alvos parados
+        {"cenario": "aranha", "duracao_s": 20},     # estilo Spidershot: centro e borda
+        {"cenario": "rastreio", "duracao_s": 20},   # estilo Strafetrack: tempo com a mira no alvo
+    ],
+}
+RANKED["duracao_s"] = sum(f["duracao_s"] for f in RANKED["fases"])
 
-# Durações padrão dos modos de treino (segundos).
-DURACAO_TREINO = {"flick": 30, "refem": 30, "tracking": 30}
+# Pesos da pontuação de cada fase (game/src/partida.ts → pontuarFase usa os mesmos).
+PONTOS = {"grade": 100, "aranha": 150, "rastreio": 5000}
+
+CENARIOS = ("grade", "aranha", "rastreio", "refem")
+
+# Durações padrão dos treinos (segundos).
+DURACAO_TREINO = {c: 30 for c in CENARIOS}
+
+
+def fases_da(sessao: dict) -> list[dict]:
+    """Fases oficiais de uma sessão: as da ranqueada, ou uma fase só no treino."""
+    if sessao.get("modo") == "ranqueada":
+        return [dict(f) for f in RANKED["fases"]]
+    return [{"cenario": sessao["modo"], "duracao_s": sessao["duracao_s"]}]
 
 # Origens liberadas para o jogo em modo dev (Vite).
 CORS_ORIGINS = os.getenv(

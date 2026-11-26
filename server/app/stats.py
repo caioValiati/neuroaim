@@ -123,12 +123,104 @@ def _hz(amostras: list[list[float]]) -> float | None:
     return round(1000 / dts[len(dts) // 2]) if dts else None
 
 
+def _arred(x: float) -> int:
+    """Arredonda como o Math.round do JavaScript (meio para cima), para bater com o placar do jogo."""
+    return int(math.floor(x + 0.5))
+
+
+def pontuar_fase(cenario: str, s: dict) -> int:
+    """Pontos de uma fase: a mesma fórmula de game/src/partida.ts (pontuarFase). Pesos em config.PONTOS."""
+    from .config import PONTOS
+    acertos, tiros = s.get("acertos") or 0, s.get("tiros") or 0
+    prec = acertos / tiros if tiros else 0.0
+    if cenario == "grade":
+        return _arred(PONTOS["grade"] * acertos * prec)
+    if cenario == "aranha":
+        return _arred(PONTOS["aranha"] * acertos * prec)
+    if cenario == "rastreio":
+        return _arred(PONTOS["rastreio"] * (s.get("fracao_no_alvo") or 0.0))
+    return int(100 * acertos - 300 * (s.get("acertos_refem") or 0) + _arred(2000 * prec))
+
+
 def calcular_score(stats: dict) -> int:
+    """Pontuação da partida: soma das fases (ou a fórmula do refém para partidas antigas sem fases)."""
+    if stats.get("fases"):
+        return sum(int(f.get("score") or 0) for f in stats["fases"].values())
     return int(
         100 * stats["acertos"]
         - 300 * stats["acertos_refem"]
-        + round(2000 * stats["precisao"])
+        + _arred(2000 * stats["precisao"])
     )
+
+
+def stats_rastreio(eventos: list[dict], seed: int, t0: float, duracao_s: float, escala: float = 1.0, passo_ms: float = 5.0) -> dict:
+    """Tempo com a mira no alvo do rastreio, calculado pelo servidor.
+
+    A trajetória do alvo sai da seed (cenarios.TrajetoriaRastreio) e a mira, das amostras do mouse
+    (a mira fica parada entre uma amostra e a seguinte). O cliente não informa nada disso.
+    """
+    from . import cenarios as C
+    from .auditoria import angulo
+
+    R = C.RASTREIO
+    traj = C.TrajetoriaRastreio(C.rng_fase(seed, "rastreio"), duracao_s * 1000)
+    raio = C.raio_graus(R["raio"] * escala, R["dist"])
+    amostras = _amostras(eventos)
+    dur = duracao_s * 1000
+    n = max(1, int(dur / passo_ms))
+    j, yaw, pitch = 0, 0.0, 0.0
+    antes = [s for s in amostras if s[0] <= t0]
+    if antes:
+        yaw, pitch = antes[-1][3], antes[-1][4]
+        j = len(antes)
+    no_alvo = 0
+    erros = []
+    for i in range(n):
+        tau = t0 + i * passo_ms
+        while j < len(amostras) and amostras[j][0] <= tau:
+            yaw, pitch = amostras[j][3], amostras[j][4]
+            j += 1
+        ang = angulo(yaw, pitch, traj.yaw_em(tau - t0), R["pitch"])
+        erros.append(ang)
+        no_alvo += ang <= raio
+    return {
+        "tiros": 0, "acertos": 0, "precisao": 0.0,
+        "fracao_no_alvo": round(no_alvo / n, 4),
+        "tempo_no_alvo_ms": round(no_alvo * passo_ms),
+        "erro_medio_graus": round(mean(erros), 3) if erros else None,
+    }
+
+
+def calcular_stats_sessao(eventos: list[dict], seed: int, fases_cfg: list[dict]) -> dict:
+    """Estatísticas de cada fase (com a pontuação) e um resumo da sessão.
+
+    O resumo no topo usa a fase de flick (ida e volta, ou o único cenário de tiro) para as métricas
+    de mira que alimentam o MLP de rank e o coach; acertos, tiros e precisão são das fases de tiro somadas.
+    """
+    from .auditoria import eventos_da_fase, fases_da_sessao
+
+    por_fase: dict[str, dict] = {}
+    for f in fases_da_sessao(eventos, fases_cfg):
+        if f["cenario"] == "rastreio":
+            s = stats_rastreio(eventos, seed, f["t0"], f["duracao_s"], f["escala"])
+        else:
+            s = calcular_stats(eventos_da_fase(eventos, f), f["duracao_s"])
+        s["score"] = pontuar_fase(f["cenario"], s)
+        por_fase[f["cenario"]] = s
+    principal = next((por_fase[c] for c in ("aranha", "refem", "grade") if c in por_fase), None) \
+        or next(iter(por_fase.values()), {})
+    stats = {k: v for k, v in principal.items() if k != "score"}
+    tiros = sum(s.get("tiros") or 0 for s in por_fase.values())
+    acertos = sum(s.get("acertos") or 0 for s in por_fase.values())
+    stats.update({"tiros": tiros, "acertos": acertos, "precisao": round(acertos / tiros, 4) if tiros else 0.0,
+                  "acertos_refem": sum(s.get("acertos_refem") or 0 for s in por_fase.values()), "fases": por_fase})
+    return stats
+
+
+def stats_flick(stats: dict) -> dict:
+    """Métricas da fase de flick (entrada do MLP de rank): ida e volta, ou o próprio resumo."""
+    fases = stats.get("fases") or {}
+    return fases.get("aranha") or fases.get("refem") or stats
 
 
 def janelas_anticheat(eventos: list[dict], passos: int = 60, antes_ms: float = 500, depois_ms: float = 250) -> list[list[list[float]]]:

@@ -64,15 +64,17 @@ def janelas_destaque(eventos: list[dict], anticheat: dict | None) -> dict | None
             "mais_atipico": {"p_humano": pt[i_sus]["p_humano"], "vel": vel(i_sus)}}
 
 
-def montar(sessao: dict, eventos: list[dict], stats: dict, analises: dict, score: int) -> dict:
+def montar(sessao: dict, eventos: list[dict], stats: dict, analises: dict, score: int, eventos_flick: list[dict] | None = None) -> dict:
+    """Pacote do telão de bastidores. Flicks e mapa de calor vêm da fase de flick (`eventos_flick`)."""
+    flick = eventos if eventos_flick is None else eventos_flick
     return {
         "tipo": "bastidores",
         "session_id": sessao["id"],
         "apelido": sessao.get("apelido") or ("Bot de visão" if sessao.get("bot") else "Treino"),
         "modo": sessao.get("modo"), "ranqueado": bool(sessao.get("ranqueado")), "bot": bool(sessao.get("bot")),
         "score": score, "stats": stats, "analises": analises,
-        "flicks": flicks(eventos),
-        "mapa_calor": [[round(v, 2) for v in linha] for linha in mapa_calor(eventos)],
+        "flicks": flicks(flick),
+        "mapa_calor": [[round(v, 2) for v in linha] for linha in mapa_calor(flick)],
         "janelas": janelas_destaque(eventos, analises.get("anticheat")),
     }
 

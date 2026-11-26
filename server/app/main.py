@@ -8,6 +8,7 @@ import asyncio
 import csv
 import io
 import json
+import logging
 import random
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -18,8 +19,10 @@ from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import analises, bastidores, coach, config, db
-from .stats import calcular_score, calcular_stats
+from . import analises, auditoria, bastidores, coach, config, db
+from .stats import calcular_score, calcular_stats_sessao
+
+log = logging.getLogger("neuroaim")
 
 
 @asynccontextmanager
@@ -69,7 +72,7 @@ class NovoPlayer(BaseModel):
 
 class NovaSessao(BaseModel):
     player_id: str | None = None
-    modo: Literal["flick", "refem", "tracking"] = "flick"
+    modo: Literal["grade", "aranha", "rastreio", "refem", "flick"] = "grade"   # treino: um cenário ("flick" = aranha)
     ranqueado: bool = False
     duracao_s: int | None = Field(default=None, ge=15, le=60)   # treino sugerido pelo coach
     bot: bool = False                                           # bot de visão: joga o cenário da ranqueada, sem contar
@@ -117,12 +120,14 @@ def criar_sessao(s: NovaSessao):
             raise HTTPException(400, "Partida ranqueada exige jogador cadastrado.")
         modo, seed, duracao = config.RANKED["modo"], config.RANKED["seed"], config.RANKED["duracao_s"]
     else:
-        modo, seed, duracao = s.modo, random.randint(1, 2**31 - 1), s.duracao_s or config.DURACAO_TREINO[s.modo]
+        modo = "aranha" if s.modo == "flick" else s.modo
+        seed, duracao = random.randint(1, 2**31 - 1), s.duracao_s or config.DURACAO_TREINO[modo]
     try:
         sessao = db.criar_sessao(s.player_id, modo, s.ranqueado, seed, duracao, bot=s.bot)
     except db.RanqueadoJaUsado:
         raise HTTPException(409, "Este jogador já usou a tentativa ranqueada.")
-    return {"session_id": sessao["id"], "modo": modo, "seed": seed, "duracao_s": duracao, "ranqueado": s.ranqueado}
+    return {"session_id": sessao["id"], "modo": modo, "seed": seed, "duracao_s": duracao, "ranqueado": s.ranqueado,
+            "fases": config.fases_da(sessao)}
 
 
 @app.get("/api/sessions/{sid}")
@@ -159,7 +164,9 @@ def bastidores_sessao(sid: str):
     sessao = db.get_sessao(sid)
     if not sessao or not sessao["finalizado_em"]:
         raise HTTPException(404, "Sessão não encontrada ou não finalizada")
-    dados = bastidores.montar(sessao, _eventos(sid), sessao["stats"] or {}, sessao["analises"] or {}, sessao["score"])
+    eventos, _ = _auditar(sessao, _eventos(sid))
+    dados = bastidores.montar(sessao, eventos, sessao["stats"] or {}, sessao["analises"] or {}, sessao["score"],
+                              _eventos_flick(sessao, eventos))
     dados["coach"] = (sessao["analises"] or {}).get("coach")
     return dados
 
@@ -184,7 +191,7 @@ def exportar(x_staff_pin: str | None = Header(default=None)):
     _exigir_staff(x_staff_pin)
     buf = io.StringIO()
     linhas = db.ranking(1000, com_contato=True)
-    w = csv.DictWriter(buf, fieldnames=["pos", "apelido", "nome", "contato", "score", "precisao", "reacao_ms", "status", "session_id"])
+    w = csv.DictWriter(buf, fieldnames=["pos", "apelido", "nome", "contato", "score", "precisao", "reacao_ms", "status", "auditoria", "session_id"], extrasaction="ignore")
     w.writeheader()
     w.writerows(linhas)
     return buf.getvalue()
@@ -215,7 +222,11 @@ async def ws_jogo(ws: WebSocket, sid: str):
                     await ws.send_json({"tipo": "ack_inicio", "session_id": sid})
                     await telao.enviar({"tipo": "sessao_inicio", "session_id": sid, "apelido": sessao.get("apelido"),
                                         "modo": sessao["modo"], "ranqueado": sessao["ranqueado"], "bot": sessao["bot"],
-                                        "duracao_s": sessao["duracao_s"]})
+                                        "duracao_s": sessao["duracao_s"], "fases": config.fases_da(sessao)})
+                elif tipo == "fase":
+                    # telões: em que fase a pessoa está (e quanto dura)
+                    await telao.enviar({"tipo": "fase_ao_vivo", "session_id": sid, "apelido": sessao.get("apelido"),
+                                        "fase": msg.get("fase"), "indice": msg.get("indice"), "duracao_s": msg.get("duracao_s")})
                 elif tipo == "amostras" and telao.conexoes:
                     # mira ao vivo no telão de bastidores: até 8 pontos por lote (~10 lotes por segundo)
                     pts = [[round(a[0]), round(a[3], 2), round(a[4], 2)] for a in msg.get("dados", [])]
@@ -237,12 +248,13 @@ async def ws_jogo(ws: WebSocket, sid: str):
                                             "t": t, "acertos": acertos, "tiros": tiros})
                 elif tipo == "fim":
                     arq.flush()
-                    resultado = await asyncio.to_thread(_finalizar, sid, eventos, sessao["duracao_s"])
+                    resultado, auditados = await asyncio.to_thread(_finalizar, sessao, eventos)
                     await ws.send_json({"tipo": "resultado", "session_id": sid, **resultado})
                     await telao.enviar({"tipo": "resultado", "session_id": sid, "apelido": sessao.get("apelido"), **resultado})
                     if telao.conexoes:
-                        await telao.enviar(await asyncio.to_thread(bastidores.montar, sessao, eventos, resultado["stats"],
-                                                                   resultado["analises"], resultado["score"]))
+                        await telao.enviar(await asyncio.to_thread(bastidores.montar, sessao, auditados, resultado["stats"],
+                                                                   resultado["analises"], resultado["score"],
+                                                                   _eventos_flick(sessao, auditados)))
                     if sessao["ranqueado"]:
                         await telao.ranking()
                     # Coach depois do resultado: o jogador já vê o placar enquanto o SLM pensa
@@ -257,12 +269,33 @@ async def ws_jogo(ws: WebSocket, sid: str):
         pass
 
 
-def _finalizar(sid: str, eventos: list[dict], duracao_s: float) -> dict:
-    stats = calcular_stats(eventos, duracao_s)
+def _auditar(sessao: dict, eventos: list[dict]) -> tuple[list[dict], dict]:
+    """Eventos com os acertos conferidos pelo backend (ver auditoria.py) e o relatório da conferência."""
+    if not auditoria.deve_auditar(sessao):
+        return eventos, {"aplicada": False}
+    try:
+        return auditoria.auditar(eventos, sessao["seed"], config.fases_da(sessao))
+    except Exception as e:   # a partida nunca trava; a equipe vê o erro na auditoria e revisa
+        log.exception("falha na auditoria da sessão %s", sessao["id"])
+        return eventos, {"aplicada": False, "erro": type(e).__name__, "divergente": True}
+
+
+def _eventos_flick(sessao: dict, eventos: list[dict]) -> list[dict]:
+    """Eventos da fase de flick (ida e volta na ranqueada): entrada do mapa de calor da CNN e dos flicks do telão."""
+    fases = auditoria.fases_da_sessao(eventos, config.fases_da(sessao))
+    f = next((x for x in fases if x["cenario"] == "aranha"), None) or next((x for x in fases if x["cenario"] != "rastreio"), None)
+    return auditoria.eventos_da_fase(eventos, f) if f else []
+
+
+def _finalizar(sessao: dict, eventos: list[dict]) -> tuple[dict, list[dict]]:
+    """Pontuação, estatísticas e IAs a partir dos eventos auditados (o placar do cliente é ignorado)."""
+    auditados, relatorio = _auditar(sessao, eventos)
+    stats = calcular_stats_sessao(auditados, sessao["seed"], config.fases_da(sessao))
     score = calcular_score(stats)
-    an = analises.analisar(eventos, stats)
-    db.finalizar_sessao(sid, score, stats, an)
-    return {"score": score, "stats": stats, "analises": an}
+    an = analises.analisar(auditados, stats, _eventos_flick(sessao, auditados))
+    an["auditoria"] = relatorio
+    db.finalizar_sessao(sessao["id"], score, stats, an)
+    return {"score": score, "stats": stats, "analises": an}, auditados
 
 
 # ---------------------------------------------------------------- WebSocket do telão

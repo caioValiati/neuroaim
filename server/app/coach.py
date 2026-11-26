@@ -27,7 +27,8 @@ SYSTEM = (
 )
 
 LIMIAR_SUSPEITA = 0.2      # abaixo disso o coach comenta; a decisão é sempre da equipe
-DRILL_PADRAO = {"modo": "flick", "tamanho_alvo": 1.0, "velocidade": 0, "duracao_s": 30}
+DRILL_PADRAO = {"modo": "aranha", "tamanho_alvo": 1.0, "velocidade": 0, "duracao_s": 30}
+MODOS_DRILL = ("grade", "aranha", "rastreio", "refem")
 
 FERRAMENTAS = [
     {"type": "function", "function": {
@@ -45,7 +46,8 @@ FERRAMENTAS = [
     {"type": "function", "function": {
         "name": "set_next_drill", "description": "Define o próximo treino que o jogo vai carregar.",
         "parameters": {"type": "object", "properties": {
-            "modo": {"type": "string", "enum": ["flick", "refem"]},
+            "modo": {"type": "string", "enum": ["grade", "aranha", "rastreio", "refem"],
+                     "description": "grade = flick curto entre 3 alvos; aranha = flick longo (ida e volta); rastreio = tracking; refem = decisão"},
             "tamanho_alvo": {"type": "number", "description": "Multiplicador do tamanho do alvo, de 0.6 a 1.6"},
             "velocidade": {"type": "number", "description": "0 (parado) a 1 (rápido); reservado para tracking"},
             "duracao_s": {"type": "integer", "description": "15 a 60"},
@@ -83,7 +85,7 @@ def resultados_ferramentas(stats: dict, analises: dict) -> dict:
 def validar_drill(d: dict) -> dict:
     try:
         return {
-            "modo": d.get("modo") if d.get("modo") in ("flick", "refem") else "flick",
+            "modo": d.get("modo") if d.get("modo") in MODOS_DRILL else ("rastreio" if d.get("modo") == "tracking" else "aranha"),
             "tamanho_alvo": round(min(1.6, max(0.6, float(d.get("tamanho_alvo", 1.0)))), 2),
             "velocidade": round(min(1.0, max(0.0, float(d.get("velocidade", 0)))), 2),
             "duracao_s": int(min(60, max(15, int(d.get("duracao_s", 30))))),
@@ -106,27 +108,32 @@ def treinar_por_regras(stats: dict, analises: dict) -> dict:
     if p_humano is not None and p_humano < LIMIAR_SUSPEITA:
         texto = ("O anti-cheat achou seus movimentos parecidos com os de um bot. Isso acontece com quem é muito rápido; "
                  "a equipe revisa o replay e nada muda no seu placar até lá.")
-        return {"texto": abertura + texto, "drill": validar_drill({"modo": "refem", "tamanho_alvo": 1.0, "duracao_s": 30}),
+        return {"texto": abertura + texto, "drill": validar_drill({"modo": "aranha", "tamanho_alvo": 1.0, "duracao_s": 30}),
                 "fonte": "regras", "ferramentas": []}
+    rastreio = (stats.get("fases") or {}).get("rastreio")
     if stats.get("acertos_refem", 0) > 0:
         texto = f"Você acertou {stats['acertos_refem']} refém(ns): cada um custa 300 pontos. Antes de atirar, confirme a cor do alvo; vamos treinar isso agora."
         drill = {"modo": "refem", "tamanho_alvo": 1.0, "duracao_s": 30}
     elif padrao == "passa_do_alvo" or (over is not None and over >= 0.45):
         pct = f"{round(over * 100)}% dos seus flicks" if over is not None else "Vários flicks"
         texto = f"{pct} passaram do alvo. Desacelere no fim do movimento e deixe a mira 'pousar'; vou diminuir os alvos para treinar o ajuste fino."
-        drill = {"modo": "flick", "tamanho_alvo": 0.8, "duracao_s": 30}
+        drill = {"modo": "aranha", "tamanho_alvo": 0.8, "duracao_s": 30}
+    elif rastreio and (rastreio.get("fracao_no_alvo") or 0) < 0.4:
+        texto = (f"No rastreio a mira ficou só {round((rastreio.get('fracao_no_alvo') or 0) * 100)}% do tempo no alvo. "
+                 "Mova o braço junto com o alvo, sem dar trancos; vamos treinar com o alvo maior.")
+        drill = {"modo": "rastreio", "tamanho_alvo": 1.3, "duracao_s": 30}
     elif padrao == "nao_chega":
         texto = "Seus flicks estão parando antes do alvo. Confie mais no primeiro movimento; alvos maiores para soltar o braço."
-        drill = {"modo": "flick", "tamanho_alvo": 1.3, "duracao_s": 30}
+        drill = {"modo": "aranha", "tamanho_alvo": 1.3, "duracao_s": 30}
     elif prec < 0.7:
         texto = f"Precisão de {round(prec * 100)}%: você está atirando antes de a mira estabilizar. Um tiro certo vale mais que dois rápidos."
-        drill = {"modo": "flick", "tamanho_alvo": 1.2, "duracao_s": 30}
+        drill = {"modo": "grade", "tamanho_alvo": 1.2, "duracao_s": 30}
     elif reac is not None and reac > 750:
         texto = f"Mira boa, mas a reação média foi de {round(reac)} ms. Agora o foco é velocidade: alvos maiores, tiro assim que enxergar."
-        drill = {"modo": "flick", "tamanho_alvo": 1.3, "duracao_s": 30}
+        drill = {"modo": "grade", "tamanho_alvo": 1.3, "duracao_s": 30}
     else:
         texto = f"Rodada sólida: {round(prec * 100)}% de precisão. Hora de subir a dificuldade com alvos menores."
-        drill = {"modo": "flick", "tamanho_alvo": 0.75, "duracao_s": 30}
+        drill = {"modo": "aranha", "tamanho_alvo": 0.75, "duracao_s": 30}
     return {"texto": abertura + texto, "drill": validar_drill(drill), "fonte": "regras", "ferramentas": []}
 
 
