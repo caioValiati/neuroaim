@@ -1,6 +1,6 @@
 # NeuroAim
 
-Aim trainer 3D no navegador com IAs analisando cada partida: coach (SLM agente), anti-cheat (LSTM), estimador de rank (MLP), diagnóstico de mira (CNN) e um bot que só enxerga a tela (YOLO). Projeto do workshop de IA de Redes Neurais e Tópicos em Engenharia de Software II (UniRV), apresentação em 30/11/2026.
+Aim trainer 3D no navegador (só mouse, no estilo Aim Lab/KovaaK's) com IAs analisando cada partida: coach (SLM agente), anti-cheat (LSTM), estimador de rank (MLP), diagnóstico de mira (CNN) e um bot que só enxerga a tela (YOLO). Projeto do workshop de IA de Redes Neurais e Tópicos em Engenharia de Software II (UniRV), apresentação em 30/11/2026.
 
 ## As IAs
 
@@ -65,25 +65,37 @@ Mostra, ao vivo, o que o backend recebe do mouse e, no fim de cada partida, a en
 
 As premissas do custo (preço da API, dólar, potência do notebook e tarifa de energia) ficam em `server/app/config.py` → `TCO` e podem ser trocadas por variáveis de ambiente. Recarregar a página mostra a última partida (`GET /api/bastidores/ultima`).
 
+### Ranqueada em 3 fases
+
+| Fase | Inspirada em | O que fazer | Pontos |
+| --- | --- | --- | --- |
+| 1. Grade (20 s) | Gridshot / Sixshot | 3 esferas paradas; quebrou uma, nasce outra | 100 × acertos × precisão |
+| 2. Ida e volta (20 s) | Spidershot | Centro, borda, centro… (o alvo longe some em 2,5 s) | 150 × acertos × precisão |
+| 3. Rastreio (20 s) | Strafetrack | Manter a mira na esfera que anda (sem clicar) | 5000 × % do tempo na mira |
+
+Antes da primeira fase aparece a visão geral (as 3 fases e o tempo). Antes de cada fase, uma tela explica o que fazer, com uma
+animação da mecânica e como a fase pontua; depois de clicar vem a contagem 3-2-1. Entre as fases, um resumo mostra os pontos
+da fase e o total até ali. No fim, a pontuação total, um cartão por fase e o que as IAs acharam. Os alvos são esferas ciano
+num cenário escuro e neutro; no rastreio a esfera e a mira acendem quando a mira está em cima.
+
+Os mesmos cenários existem como treino livre de 30 s (Grade, Ida e volta, Rastreio e Refém), sem contar para o ranking.
+
 ### Controles
 
 | Tecla | Ação |
 | --- | --- |
-| Mouse | Mirar e atirar |
-| W A S D | Andar dentro da área zebrada (só nos treinos) |
-| Shift | Andar devagar |
-| Espaço | Pular |
+| Mouse | Mirar e atirar (no rastreio, só mirar) |
 | Esc | Soltar o mouse |
 
-No menu, **"Primeira vez? Tutorial de 1 minuto"** ensina, passo a passo, a olhar com o mouse, andar com W A S D (as teclas aparecem na tela e acendem quando apertadas), atirar, não atirar no refém e acertar alvos que somem rápido. O tutorial roda só no navegador e não conta para nada. Nos treinos com movimento, as teclas ficam num canto da tela como lembrete.
+Não há movimentação: todos jogam do mesmo ponto, o que deixa o ranking justo e os dados do anti-cheat comparáveis.
 
-Na ranqueada e no bot de visão o movimento fica desligado: todos jogam do mesmo ponto, o que deixa o ranking justo e os dados do anti-cheat comparáveis.
+No menu, **"Primeira vez? Tutorial de 45 s"** ensina a olhar com o mouse, quebrar esferas e acompanhar um alvo que anda. O tutorial roda só no navegador e não conta para nada.
 
 O anti-cheat nunca acusa ninguém na tela: abaixo de 50% de "humano" o resultado aparece como "Inconclusivo" ou "Movimento atípico", e quem decide é a equipe.
 
 ### Demonstração do anti-cheat (aimbot YOLO)
 
-No menu, **"Aimbot YOLO · rage"** (trava no alvo na hora) e **"Aimbot YOLO · humanizado"** (aproxima aos poucos, com ruído) põem o bot de visão para jogar a ranqueada. Ele só recebe a imagem da tela: a cada quadro o YOLO11n detecta os alvos no navegador e o bot gira a mira pelo controle virtual. Na tela aparecem as caixas detectadas, a linha da mira até o alvo escolhido e, no canto, a imagem 416 × 416 que entra no modelo. No fim, o resultado destaca se a LSTM do anti-cheat percebeu o bot. A partida do bot não entra no ranking e fica marcada como bot no backend (dado para retreinar o anti-cheat).
+No menu, **"Aimbot YOLO · rage"** (trava no alvo na hora) e **"Aimbot YOLO · humanizado"** (aproxima aos poucos, com ruído) põem o bot de visão para jogar as 3 fases da ranqueada (no rastreio ele só acompanha o alvo; as telas entre as fases passam sozinhas). Ele só recebe a imagem da tela: a cada quadro o YOLO11n detecta os alvos no navegador e o bot gira a mira pelo controle virtual. Na tela aparecem as caixas detectadas, a linha da mira até o alvo escolhido e, no canto, a imagem 416 × 416 que entra no modelo. No fim, o resultado destaca se a LSTM do anti-cheat percebeu o bot. A partida do bot não entra no ranking e fica marcada como bot no backend (dado para retreinar o anti-cheat).
 
 Sem o backend, o jogo roda em modo treino local. Sem o Ollama, o coach por regras responde no lugar do SLM.
 
@@ -101,11 +113,14 @@ Sem o backend, o jogo roda em modo treino local. Sem o Ollama, o coach por regra
 | `?teste=1` | Não trava o mouse; usado por testes automatizados |
 | `?dataset=1` | Modo de geração do dataset do YOLO (usado por `ml/yolo/gerar_dataset.mjs`) |
 
+O controle virtual também tem `continuar()` (passa a tela de explicação ou de resumo) e `estado()` traz a fase atual.
+
 ## Ranking com premiação
 
-- Cenário ranqueado fixo para todos (`server/app/config.py` → `RANKED`): modo refém, mesma seed, 30 s.
+- Cenário ranqueado fixo para todos (`server/app/config.py` → `RANKED`): as 3 fases, mesma seed, 20 s cada.
 - **Uma tentativa por pessoa**, controlada pelo contato (telefone ou e-mail normalizado).
-- Pontuação recalculada no backend: `100 × acertos − 300 × reféns + 2000 × precisão`; desempate pela menor reação média.
+- Pontuação recalculada no backend: soma das 3 fases (tabela acima, pesos em `config.PONTOS`); desempate pela menor reação média na ida e volta. O tempo na mira do rastreio é calculado pelo servidor.
+- **Acertos auditados**: o backend refaz os alvos de cada fase pela seed (`server/app/cenarios.py`, espelho de `game/src/cenarios.ts`) e confere a mira, o tempo e a hitbox de cada tiro; acerto inventado pelo navegador não conta (ver `docs/CONTRATO.md`). A coluna `auditoria` do CSV mostra `ok` ou a divergência. Olhe a partida com divergência antes de premiar.
 - Toda partida ranqueada entra como `pendente`. O anti-cheat ajuda, mas **quem decide é a equipe**:
 
 ```bat
@@ -123,7 +138,7 @@ python ml/treinar_comportamento.py dados_sim
 python ml/mira/treinar.py dados_sim/mapas 15 cpu        # ou device 0 na GPU
 
 # dataset e treino do YOLO (com o jogo rodando em http://localhost:5173)
-node ml/yolo/gerar_dataset.mjs dados_yolo 1200
+node ml/yolo/gerar_dataset.mjs dados_yolo 1200     # sem o Chromium do Playwright: PW_CANAL=msedge
 python ml/yolo/treinar.py dados_yolo 20 416 cpu          # GPU: 60 640 0
 ```
 
@@ -135,4 +150,4 @@ cd server && python -m pytest -q
 
 ## Controle virtual
 
-O jogo expõe `window.neuroaim` com `girar(dx, dy)`, `atirar()`, `estado()` e `iniciarTreino(modo, seed, duracaoS)`. O bot de visão usa só a imagem do jogo, `girar` e `atirar`; `estado()` existe apenas para testes.
+O jogo expõe `window.neuroaim` com `girar(dx, dy)`, `atirar()`, `continuar()`, `estado()` e `iniciarTreino(cenario, seed, duracaoS)`. O bot de visão usa só a imagem do jogo, `girar` e `atirar`; `estado()` existe apenas para testes.
