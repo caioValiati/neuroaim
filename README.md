@@ -27,7 +27,19 @@ Métricas e curvas de treino: `ml/modelos/relatorios/`. Os modelos de comportame
 
 ## Rodar no Windows (estande)
 
-Requisitos: Python 3.11+, Node 20+ e, para o coach SLM, o [Ollama](https://ollama.com).
+Jeito rápido, com dois scripts (PowerShell, na pasta do projeto):
+
+```powershell
+git clone https://github.com/caioValiati/neuroaim.git; cd neuroaim
+# uma vez: instala o que faltar (Git, Python, Node, Ollama via winget), prepara tudo, roda os testes e instala o coach
+powershell -ExecutionPolicy Bypass -File estande\instalar.ps1 -Gguf C:\caminho\do\modelo.gguf
+# a cada dia de evento: abre Ollama, backend, jogo e os dois telões
+powershell -ExecutionPolicy Bypass -File estande\iniciar.ps1 -Pin 1234
+# antes de abrir ao público (depois dos testes): zera o ranking e guarda o banco antigo em data\backup\
+powershell -ExecutionPolicy Bypass -File estande\iniciar.ps1 -Pin 1234 -ZerarRanking
+```
+
+Passo a passo manual, se preferir. Requisitos: Python 3.11+, Node 20+ e, para o coach SLM, o [Ollama](https://ollama.com).
 
 ```bat
 :: 1) backend

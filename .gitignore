@@ -30,3 +30,4 @@ coach/dados/bruto_falso.jsonl
 
 # gerado por coach/instalar_coach.py
 coach/Modelfile.gerado
+estande/*.log

@@ -1,0 +1,40 @@
+﻿# Abre o estande: Ollama, backend, jogo e os dois teloes.
+# Uso, na pasta do projeto:
+#   powershell -ExecutionPolicy Bypass -File estande\iniciar.ps1 [-Pin 1234] [-ZerarRanking]
+# -ZerarRanking guarda o banco atual em data\backup\ e comeca o ranking do zero (use antes do evento, depois dos testes).
+param([string]$Pin = '', [switch]$ZerarRanking)
+$ErrorActionPreference = 'Continue'
+$Repo = Split-Path $PSScriptRoot -Parent
+$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User') + ';' + (Join-Path $env:LOCALAPPDATA 'Programs\Ollama')
+
+if ($ZerarRanking) {
+  $banco = Join-Path $Repo 'data\neuroaim.sqlite3'
+  if (Test-Path $banco) {
+    $pasta = Join-Path $Repo 'data\backup'
+    New-Item -ItemType Directory -Force -Path $pasta | Out-Null
+    $destino = Join-Path $pasta ("neuroaim_{0}.sqlite3" -f (Get-Date -Format 'yyyyMMdd_HHmmss'))
+    Move-Item $banco $destino
+    Write-Host "Ranking zerado. Banco anterior guardado em $destino"
+  }
+}
+if (-not $Pin) { $Pin = Read-Host 'PIN da equipe (validar partidas e exportar contatos)' }
+
+try { Invoke-RestMethod 'http://localhost:11434/api/version' -TimeoutSec 3 | Out-Null }
+catch { Start-Process ollama -ArgumentList 'serve' -WindowStyle Hidden; Start-Sleep -Seconds 5 }
+
+$server = Join-Path $Repo 'server'
+$game = Join-Path $Repo 'game'
+Start-Process powershell -ArgumentList '-NoExit', '-Command', "`$host.UI.RawUI.WindowTitle='NeuroAim backend'; cd '$server'; `$env:NEUROAIM_STAFF_PIN='$Pin'; .\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000"
+Start-Process powershell -ArgumentList '-NoExit', '-Command', "`$host.UI.RawUI.WindowTitle='NeuroAim jogo'; cd '$game'; npm run preview -- --port 5173"
+
+Write-Host 'Esperando o backend e o jogo subirem...'
+$ok = $false
+for ($i = 0; $i -lt 60; $i++) {
+  try { Invoke-RestMethod 'http://localhost:8000/api/tco' -TimeoutSec 2 | Out-Null; Invoke-WebRequest 'http://localhost:5173' -UseBasicParsing -TimeoutSec 2 | Out-Null; $ok = $true; break } catch { Start-Sleep -Seconds 1 }
+}
+if (-not $ok) { Write-Host '[AVISO] backend ou jogo ainda nao responderam; confira as janelas abertas.' }
+Start-Process 'http://localhost:8000/telao/'
+Start-Process 'http://localhost:8000/telao/bastidores.html'
+Start-Process 'http://localhost:5173'
+Write-Host 'Pronto: jogo e teloes abertos no navegador. Arraste os teloes para o segundo monitor (F11 = tela cheia).'
+Write-Host 'O coach SLM carrega na GPU em segundo plano (1 a 2 min na primeira vez); ate la o coach por regras responde.'
