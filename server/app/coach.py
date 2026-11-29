@@ -17,6 +17,9 @@ import httpx
 OLLAMA_URL = os.getenv("NEUROAIM_OLLAMA", "http://localhost:11434")
 MODELO = os.getenv("NEUROAIM_COACH_MODELO", "neuroaim-coach")
 TIMEOUT_S = float(os.getenv("NEUROAIM_COACH_TIMEOUT", "6"))
+# "raw": o backend monta o prompt no formato exato do treino (template do Qwen3 do Hugging Face) e usa /api/generate.
+# "chat": usa /api/chat e o template do Ollama (mais simples, mas o template precisa bater com o do treino).
+API = os.getenv("NEUROAIM_COACH_API", "raw")
 MAX_FERRAMENTAS = 3
 
 SYSTEM = (
@@ -175,16 +178,10 @@ def treinar(stats: dict, analises: dict, pergunta: str | None = None) -> dict:
                 restante = TIMEOUT_S - (time.monotonic() - inicio)
                 if restante <= 0:
                     raise TimeoutError(f"passou de {TIMEOUT_S:g} s")
-                r = cli.post(f"{OLLAMA_URL}/api/chat", timeout=restante, json={
-                    "model": MODELO, "messages": mensagens, "tools": FERRAMENTAS, "stream": False,
-                    "think": False, "options": {"temperature": 0.4, "num_predict": 220},
-                })
-                r.raise_for_status()
-                corpo = r.json()
+                msg, corpo = _chamar_llm(cli, mensagens, restante)
                 uso["tokens_entrada"] += int(corpo.get("prompt_eval_count") or 0)
                 uso["tokens_saida"] += int(corpo.get("eval_count") or 0)
                 uso["chamadas_llm"] += 1
-                msg = corpo["message"]
                 mensagens.append(msg)
                 chamadas = msg.get("tool_calls") or []
                 if not chamadas:
@@ -228,8 +225,91 @@ def treinar(stats: dict, analises: dict, pergunta: str | None = None) -> dict:
     return r
 
 
+def _chamar_llm(cli: httpx.Client, mensagens: list[dict], restante: float) -> tuple[dict, dict]:
+    """Uma rodada do SLM. Devolve a mensagem no formato do /api/chat ({role, content, tool_calls}) e o corpo da resposta."""
+    opcoes = {"temperature": 0.4, "num_predict": 220}
+    if API == "chat":
+        r = cli.post(f"{OLLAMA_URL}/api/chat", timeout=restante, json={
+            "model": MODELO, "messages": mensagens, "tools": FERRAMENTAS, "stream": False, "think": False, "options": opcoes})
+        r.raise_for_status()
+        corpo = r.json()
+        return corpo["message"], corpo
+    r = cli.post(f"{OLLAMA_URL}/api/generate", timeout=restante, json={
+        "model": MODELO, "prompt": prompt_qwen3(mensagens, FERRAMENTAS), "raw": True, "stream": False,
+        "options": {**opcoes, "stop": ["<|im_end|>", "<|endoftext|>"]}})
+    r.raise_for_status()
+    corpo = r.json()
+    return ler_saida(corpo.get("response", "")), corpo
+
+
+def prompt_qwen3(mensagens: list[dict], ferramentas: list[dict]) -> str:
+    """Mesmo texto que o chat template do Qwen3 (Hugging Face) gera com add_generation_prompt=True.
+
+    É o formato em que o coach foi ajustado (coach/treinar_coach_colab.ipynb). Sem o bloco <think> vazio no fim: no
+    treino, os turnos que chamam ferramentas começam direto em <tool_call>, e o próprio modelo escreve o bloco vazio
+    antes da resposta final.
+    """
+    def js(x):
+        return x if isinstance(x, str) else json.dumps(x, ensure_ascii=False)
+
+    partes = []
+    inicio = 0
+    if ferramentas:
+        partes.append("<|im_start|>system\n")
+        if mensagens and mensagens[0]["role"] == "system":
+            partes.append(mensagens[0]["content"] + "\n\n")
+            inicio = 1
+        partes.append("# Tools\n\nYou may call one or more functions to assist with the user query.\n\n"
+                      "You are provided with function signatures within <tools></tools> XML tags:\n<tools>")
+        partes += ["\n" + json.dumps(f, ensure_ascii=False) for f in ferramentas]
+        partes.append("\n</tools>\n\nFor each function call, return a json object with function name and arguments within "
+                      "<tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": "
+                      "<args-json-object>}\n</tool_call><|im_end|>\n")
+    for i in range(inicio, len(mensagens)):
+        m = mensagens[i]
+        papel, conteudo = m["role"], m.get("content") or ""
+        if papel in ("user", "system"):
+            partes.append(f"<|im_start|>{papel}\n{conteudo}<|im_end|>\n")
+        elif papel == "assistant":
+            partes.append("<|im_start|>assistant\n" + conteudo)
+            for j, c in enumerate(m.get("tool_calls") or []):
+                f = c.get("function", c)
+                if j or conteudo:
+                    partes.append("\n")
+                partes.append('<tool_call>\n{"name": "' + f["name"] + '", "arguments": ' + js(f.get("arguments") or {}) + "}\n</tool_call>")
+            partes.append("<|im_end|>\n")
+        elif papel == "tool":
+            if i == 0 or mensagens[i - 1]["role"] != "tool":
+                partes.append("<|im_start|>user")
+            partes.append(f"\n<tool_response>\n{conteudo}\n</tool_response>")
+            if i == len(mensagens) - 1 or mensagens[i + 1]["role"] != "tool":
+                partes.append("<|im_end|>\n")
+    partes.append("<|im_start|>assistant\n")
+    return "".join(partes)
+
+
+def ler_saida(texto: str) -> dict:
+    """Separa as chamadas <tool_call>{json}</tool_call> do texto (formato do Qwen3)."""
+    chamadas = []
+    for bloco in re.findall(r"<tool_call>\s*(.*?)\s*</tool_call>", texto, flags=re.S):
+        try:
+            d = json.loads(bloco)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(d, dict) and isinstance(d.get("name"), str):
+            args = d.get("arguments") or {}
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except json.JSONDecodeError:
+                    args = {}
+            chamadas.append({"function": {"name": d["name"], "arguments": args}})
+    conteudo = re.sub(r"<tool_call>.*?(</tool_call>|$)", "", texto, flags=re.S).strip() if chamadas else texto
+    return {"role": "assistant", "content": conteudo, "tool_calls": chamadas}
+
+
 def _limpar(texto: str) -> str:
     """Tira <think>/<pensamento> e devolve só a resposta para o jogador."""
-    texto = re.sub(r"<(think|pensamento)>.*?</\1>", "", texto, flags=re.S)
-    m = re.search(r"<resposta>(.*?)</resposta>", texto, flags=re.S)
+    texto = re.sub(r"<(think|pensamento)>.*?(</\1>|$)", "", texto, flags=re.S)   # sem fechar = cortado no meio
+    m = re.search(r"<resposta>(.*?)(</resposta>|$)", texto, flags=re.S)
     return (m.group(1) if m else texto).strip()

@@ -5,9 +5,8 @@ Uso (com o Ollama instalado e aberto):
 
 O que faz:
   1. Confere se o Ollama responde e se coach/neuroaim-coach-Q4_K_M.gguf existe (o .gguf não vai para o Git).
-  2. Baixa o qwen3:4b só para copiar o template oficial de conversa/ferramentas do Qwen3.
-  3. Gera coach/Modelfile.gerado e roda `ollama create neuroaim-coach`.
-  4. Faz uma pergunta de teste com ferramentas e mostra o tempo de resposta.
+  2. Gera coach/Modelfile.gerado e roda `ollama create neuroaim-coach`.
+  3. Roda o coach pelo mesmo caminho do backend numa partida de exemplo e mostra tempo, ferramentas e resposta.
 """
 from __future__ import annotations
 
@@ -78,50 +77,37 @@ def main() -> None:
         falhar(f"Não achei {GGUF}.\nPeça o .gguf para quem treinou no Colab e coloque nesta pasta com esse nome exato.")
     print(f"ok: {GGUF.name} ({GGUF.stat().st_size / 1e9:.2f} GB)")
 
-    passo("Copiando o template oficial do Qwen3 (baixa o qwen3:4b na primeira vez, ~2,5 GB)")
-    subprocess.run([EXE, "pull", "qwen3:4b"], check=False)
-    template = ollama("show", "qwen3:4b", "--template").strip()
-    if "tool" not in template.lower():
-        falhar("O template do qwen3:4b não tem suporte a ferramentas. Atualize o Ollama e rode de novo.")
-
     passo(f"Criando o modelo {MODELO}")
+    # Sem TEMPLATE: o backend monta o prompt no formato exato do treino e chama /api/generate em modo raw
+    # (server/app/coach.py -> prompt_qwen3). Assim não depende do template do Ollama nem de baixar o qwen3:4b.
     modelfile = PASTA / "Modelfile.gerado"
-    modelfile.write_text(
-        f"FROM ./{GGUF.name}\n\nTEMPLATE \"\"\"{template}\"\"\"\n\n"
-        "PARAMETER temperature 0.4\nPARAMETER num_ctx 4096\nPARAMETER stop \"<|im_end|>\"\n",
-        encoding="utf-8",
-    )
+    modelfile.write_text(f"FROM ./{GGUF.name}\n\nPARAMETER temperature 0.4\nPARAMETER num_ctx 4096\n"
+                         "PARAMETER stop \"<|im_end|>\"\nPARAMETER stop \"<|endoftext|>\"\n", encoding="utf-8")
     r = subprocess.run([EXE, "create", MODELO, "-f", modelfile.name], cwd=PASTA)
     if r.returncode != 0:
         falhar("`ollama create` falhou (veja a mensagem acima).")
 
-    passo("Testando com uma chamada de ferramenta")
+    passo("Testando pelo mesmo caminho do backend (partida de exemplo com 3 fases)")
     sys.path.insert(0, str(PASTA.parent / "server"))
-    from app.coach import FERRAMENTAS, SYSTEM  # noqa: E402
-
-    corpo = {"model": MODELO, "stream": False, "think": False, "tools": FERRAMENTAS,
-             "options": {"temperature": 0.4, "num_predict": 220},
-             "messages": [{"role": "system", "content": SYSTEM},
-                          {"role": "user", "content": "Rodada: precisão 62%, reação média 540 ms. Qual meu rank e o que treinar?"}]}
+    from app import coach  # noqa: E402
+    coach.TIMEOUT_S = 180
+    ex = json.loads((PASTA / "exemplo_ranqueada.json").read_text(encoding="utf-8"))
     for tentativa in ("aquecimento (carrega o modelo na memória)", "medida"):
         inicio = time.monotonic()
-        resp = httpx.post(f"{OLLAMA}/api/chat", json=corpo, timeout=180).json()
+        r = coach.treinar(ex["stats"], ex["analises"])
         seg = time.monotonic() - inicio
-        print(f"{tentativa}: {seg:.1f} s")
-    msg = resp.get("message", {})
-    chamadas = [c["function"]["name"] for c in msg.get("tool_calls") or []]
-    print("ferramentas chamadas:", ", ".join(chamadas) or "(nenhuma)")
-    if msg.get("content"):
-        print("resposta:", msg["content"][:300])
+        print(f"{tentativa}: {seg:.1f} s · fonte: {r['fonte']}" + (f" ({r.get('motivo_fallback')})" if r.get("motivo_fallback") else ""))
+    print("ferramentas chamadas:", ", ".join(r.get("ferramentas") or []) or "(nenhuma)")
+    print("treino sugerido:", r.get("drill"))
+    print("resposta:", r["texto"][:300])
 
     print(f"\nPronto. O backend usa o modelo '{MODELO}' sozinho; basta o Ollama estar aberto.")
     if seg > 6:
         print(f"[AVISO] A resposta levou {seg:.1f} s, acima do limite de 6 s do backend: o coach por regras vai assumir.\n"
-              "        Normal em PC sem GPU NVIDIA. Para testar mesmo assim, antes do uvicorn rode:\n"
+              "        Normal em PC sem GPU NVIDIA ou com pouca VRAM. Para testar mesmo assim, antes do uvicorn rode:\n"
               "        set NEUROAIM_COACH_TIMEOUT=30")
-    if not chamadas:
-        print("[AVISO] O modelo não chamou nenhuma ferramenta. Funciona, mas confira se o .gguf é o do treino com o dataset completo.")
-
+    if r["fonte"] == "slm" and not r.get("ferramentas"):
+        print("[AVISO] O modelo respondeu sem chamar ferramentas. Confira se o .gguf é o do treino com o dataset completo.")
 
 if __name__ == "__main__":
     main()
