@@ -1,0 +1,78 @@
+{
+ "cenario": "aranha (ida e volta, 20 s)",
+ "n": 3000,
+ "acuracia": 0.7333,
+ "acuracia_mais_menos_1_faixa": 0.9983,
+ "matriz_confusao": [
+  [
+   94,
+   20,
+   1,
+   0,
+   0
+  ],
+  [
+   36,
+   70,
+   15,
+   0,
+   0
+  ],
+  [
+   0,
+   22,
+   86,
+   11,
+   0
+  ],
+  [
+   0,
+   0,
+   22,
+   84,
+   21
+  ],
+  [
+   0,
+   0,
+   0,
+   12,
+   106
+  ]
+ ],
+ "classes": [
+  "prata",
+  "ouro",
+  "diamante",
+  "imortal",
+  "global"
+ ],
+ "n_val": 600,
+ "mediana_por_faixa": {
+  "prata": {
+   "reacao_media_ms": 1621,
+   "precisao": 0.667,
+   "erro_medio_graus": 1.63
+  },
+  "ouro": {
+   "reacao_media_ms": 1305,
+   "precisao": 0.714,
+   "erro_medio_graus": 1.35
+  },
+  "diamante": {
+   "reacao_media_ms": 1007,
+   "precisao": 0.762,
+   "erro_medio_graus": 1.1
+  },
+  "imortal": {
+   "reacao_media_ms": 755,
+   "precisao": 0.812,
+   "erro_medio_graus": 0.93
+  },
+  "global": {
+   "reacao_media_ms": 519,
+   "precisao": 0.875,
+   "erro_medio_graus": 0.7
+  }
+ }
+}

@@ -1,2 +1,8 @@
 Coloque aqui inimigo.glb e refem.glb (ex.: gerados na Tripo e otimizados).
 Sem eles, o jogo usa formas simples.
+
+Arma (opcional): coloque um modelo 3D em arma.glb (ex.: gerado no Tripo, exportado em GLB) para trocar a pistola de
+blocos. O maior eixo do modelo vira o cano, apontado para a frente. Para ajustar sem rebuild, crie arma.json:
+  {"comprimento": 0.2, "rotacao": [0, 180, 0], "posicao": [0, 0, 0]}
+comprimento em metros (maior eixo), rotacao em graus (use 180 no Y se o cano ficar para trás), posicao em metros.
+Prefira arquivos de até ~5 MB (texturas 1024 px) para não pesar o carregamento.

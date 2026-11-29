@@ -14,6 +14,8 @@ import time
 
 import httpx
 
+from .stats import stats_flick
+
 OLLAMA_URL = os.getenv("NEUROAIM_OLLAMA", "http://localhost:11434")
 MODELO = os.getenv("NEUROAIM_COACH_MODELO", "neuroaim-coach")
 TIMEOUT_S = float(os.getenv("NEUROAIM_COACH_TIMEOUT", "6"))
@@ -33,6 +35,7 @@ SYSTEM = (
 )
 
 LIMIAR_SUSPEITA = 0.2      # abaixo disso o coach comenta; a decisão é sempre da equipe
+LIMIAR_RASTREIO = 0.3      # fração do tempo na mira abaixo da qual o rastreio vira o ponto fraco
 DRILL_PADRAO = {"modo": "aranha", "tamanho_alvo": 1.0, "velocidade": 0, "duracao_s": 30}
 MODOS_DRILL = ("grade", "aranha", "rastreio", "refem")
 
@@ -101,10 +104,15 @@ def validar_drill(d: dict) -> dict:
 
 
 def treinar_por_regras(stats: dict, analises: dict) -> dict:
-    """Coach de reserva: escolhe o ponto mais fraco e um treino para ele."""
-    prec = stats.get("precisao") or 0
-    reac = stats.get("reacao_media_ms")
-    over = stats.get("overshoot_taxa")
+    """Coach de reserva: escolhe o ponto mais fraco e um treino para ele.
+
+    Precisão, reação e overshoot vêm da fase de flick (ida e volta): na grade os 3 alvos ficam esperando e a "reação"
+    mede outra coisa (passa de 1,5 s até para quem joga bem).
+    """
+    sf = stats_flick(stats)
+    prec = sf.get("precisao") or 0
+    reac = sf.get("reacao_media_ms")
+    over = sf.get("overshoot_taxa")
     padrao = (analises.get("mira") or {}).get("padrao")
     faixa = (analises.get("rank") or {}).get("faixa")
     abertura = f"Rank estimado: {faixa}. " if faixa else ""
@@ -124,7 +132,7 @@ def treinar_por_regras(stats: dict, analises: dict) -> dict:
         pct = f"{round(over * 100)}% dos seus flicks" if over is not None else "Vários flicks"
         texto = f"{pct} passaram do alvo. Desacelere no fim do movimento e deixe a mira 'pousar'; vou diminuir os alvos para treinar o ajuste fino."
         drill = {"modo": "aranha", "tamanho_alvo": 0.8, "duracao_s": 30}
-    elif rastreio and (rastreio.get("fracao_no_alvo") or 0) < 0.4:
+    elif rastreio and (rastreio.get("fracao_no_alvo") or 0) < LIMIAR_RASTREIO:
         texto = (f"No rastreio a mira ficou só {round((rastreio.get('fracao_no_alvo') or 0) * 100)}% do tempo no alvo. "
                  "Mova o braço junto com o alvo, sem dar trancos; vamos treinar com o alvo maior.")
         drill = {"modo": "rastreio", "tamanho_alvo": 1.3, "duracao_s": 30}
@@ -134,13 +142,28 @@ def treinar_por_regras(stats: dict, analises: dict) -> dict:
     elif prec < 0.7:
         texto = f"Precisão de {round(prec * 100)}%: você está atirando antes de a mira estabilizar. Um tiro certo vale mais que dois rápidos."
         drill = {"modo": "grade", "tamanho_alvo": 1.2, "duracao_s": 30}
-    elif reac is not None and reac > 750:
+    elif reac is not None and reac > 1000:          # ~mediana simulada de Diamante na ida e volta (ml/treinar_rank.py)
         texto = f"Mira boa, mas a reação média foi de {round(reac)} ms. Agora o foco é velocidade: alvos maiores, tiro assim que enxergar."
         drill = {"modo": "grade", "tamanho_alvo": 1.3, "duracao_s": 30}
     else:
         texto = f"Rodada sólida: {round(prec * 100)}% de precisão. Hora de subir a dificuldade com alvos menores."
         drill = {"modo": "aranha", "tamanho_alvo": 0.75, "duracao_s": 30}
     return {"texto": abertura + texto, "drill": validar_drill(drill), "fonte": "regras", "ferramentas": []}
+
+
+def drill_final(sugerido: dict | None, stats: dict, analises: dict, passos: list[dict]) -> dict:
+    """Treino que o jogo carrega: o cenário e o tamanho do alvo vêm da regra do diagnóstico.
+
+    O dataset do coach foi gerado quando só existiam os treinos "flick" e "refém"; com os cenários novos no prompt, o
+    SLM sempre escolhe o primeiro da lista (grade). A regra (a mesma do coach de reserva) liga o ponto fraco ao
+    cenário; do SLM fica a duração. O ajuste aparece no telão de bastidores.
+    """
+    s = validar_drill(sugerido or DRILL_PADRAO)
+    regra = treinar_por_regras(stats, analises)["drill"]
+    if (s["modo"], s["tamanho_alvo"]) != (regra["modo"], regra["tamanho_alvo"]):
+        passos.append({"tipo": "ajuste", "texto": f"Treino definido pela regra do diagnóstico: {regra['modo']}, alvo ×{regra['tamanho_alvo']} "
+                                                  f"(o SLM sugeriu {s['modo']}, ×{s['tamanho_alvo']})"})
+    return {**s, "modo": regra["modo"], "tamanho_alvo": regra["tamanho_alvo"]}
 
 
 def _mensagem_rodada(stats: dict, pergunta: str | None) -> str:
@@ -191,8 +214,9 @@ def treinar(stats: dict, analises: dict, pergunta: str | None = None) -> dict:
                     texto = _limpar(msg.get("content", ""))
                     if not texto:
                         raise ValueError("resposta vazia")
+                    final = drill_final(drill, stats, analises, passos)
                     passos.append({"tipo": "resposta", "texto": texto})
-                    return {"texto": texto, "drill": validar_drill(drill or DRILL_PADRAO), "fonte": "slm",
+                    return {"texto": texto, "drill": final, "fonte": "slm",
                             "ferramentas": usadas, "passos": passos, "uso": uso,
                             "ms": round((time.monotonic() - inicio) * 1000)}
                 for c in chamadas:

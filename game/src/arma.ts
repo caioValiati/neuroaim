@@ -1,5 +1,13 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { brilho, chapado } from './blockout';
+
+/** Ajustes do modelo externo (public/models/arma.json, opcional): editáveis sem rebuild. */
+interface AjusteArma {
+  comprimento: number;                    // metros no maior eixo (a pistola de blocos tem ~0,18 m)
+  rotacao: [number, number, number];      // graus, depois do alinhamento automático (ex.: [0, 180, 0] se o cano ficar para trás)
+  posicao: [number, number, number];      // metros, deslocamento fino na tela
+}
 
 /**
  * Pistola em primeira pessoa, desenhada numa cena/câmera próprias (por cima do mapa, sem atravessar paredes).
@@ -75,6 +83,42 @@ export class Arma {
     this.clarao.visible = this.tClarao > 0;
     this.luzClarao.intensity = this.tClarao > 0 ? 30 : 0;
     this.luzClarao.position.copy(this.cameraJogo.position);
+  }
+
+  /**
+   * Troca a pistola de blocos por public/models/arma.glb, se existir (ex.: gerada no Tripo). O maior eixo do modelo
+   * vira o cano, apontado para a frente; public/models/arma.json corrige escala, giro e posição. Sem arquivo, nada muda.
+   */
+  async carregarModelo(): Promise<boolean> {
+    const ajuste: AjusteArma = { comprimento: 0.2, rotacao: [0, 0, 0], posicao: [0, 0, 0] };
+    try {
+      const r = await fetch('/models/arma.json');
+      if (r.ok) Object.assign(ajuste, await r.json());
+    } catch { /* sem ajuste: usa o padrão */ }
+    let cena: THREE.Object3D;
+    try {
+      cena = (await new GLTFLoader().loadAsync('/models/arma.glb')).scene;
+    } catch {
+      return false;
+    }
+    const caixa = new THREE.Box3().setFromObject(cena);
+    const tam = caixa.getSize(new THREE.Vector3());
+    cena.position.sub(caixa.getCenter(new THREE.Vector3()));          // centraliza
+    const alinhado = new THREE.Group();
+    alinhado.add(cena);
+    const maior = Math.max(tam.x, tam.y, tam.z);
+    if (maior === tam.x) alinhado.rotation.y = -Math.PI / 2;            // maior eixo -> Z (o cano)
+    else if (maior === tam.y) alinhado.rotation.x = Math.PI / 2;
+    alinhado.scale.setScalar(ajuste.comprimento / maior);
+    const ajustado = new THREE.Group();
+    ajustado.add(alinhado);
+    ajustado.rotation.set(...(ajuste.rotacao.map((g) => (g * Math.PI) / 180) as [number, number, number]));
+    ajustado.position.set(...ajuste.posicao);
+    cena.traverse((o) => { o.frustumCulled = false; });
+    this.modelo.clear();
+    this.modelo.add(ajustado);
+    this.modelo.scale.setScalar(1);
+    return true;
   }
 
   /** Compila o shader do clarão antes do primeiro tiro (senão o primeiro disparo engasga). */

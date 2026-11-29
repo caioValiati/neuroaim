@@ -101,7 +101,7 @@ function loop(agora: number): void {
 const modoDataset = new URLSearchParams(location.search).has('dataset');
 if (modoDataset) {
   document.body.classList.add('modo-dataset');
-  const pronto = alvos.carregarModelos();
+  const pronto = Promise.all([alvos.carregarModelos(), arma.carregarModelo()]);   // o dataset vê a mesma arma do jogo
   (window as unknown as { neuroaimDataset: unknown }).neuroaimDataset = {
     quadro: async (seed: number) => {
       await pronto;
@@ -111,6 +111,7 @@ if (modoDataset) {
 } else {
   alvos.aquecer(renderer, camera);   // compila os shaders agora (no menu), não no primeiro alvo da fase
   arma.aquecer(renderer);
+  void arma.carregarModelo().then((ok) => { if (ok) arma.aquecer(renderer); });   // public/models/arma.glb, se houver
   requestAnimationFrame(loop);
 }
 

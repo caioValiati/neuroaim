@@ -65,5 +65,6 @@ def test_loop_raw_com_ollama_falso(monkeypatch):
     ex = json.loads((RAIZ / "coach" / "exemplo_ranqueada.json").read_text(encoding="utf-8"))
     r = coach.treinar(ex["stats"], ex["analises"])
     assert r["fonte"] == "slm" and r["texto"] == "Mira firme, agora rastreio."
-    assert r["drill"]["modo"] == "rastreio" and r["ferramentas"] == ["get_rank", "set_next_drill"]
+    assert r["drill"]["modo"] == coach.treinar_por_regras(ex["stats"], ex["analises"])["drill"]["modo"]   # cenário vem da regra
+    assert r["drill"]["duracao_s"] == 30 and r["ferramentas"] == ["get_rank", "set_next_drill"]
     assert "<tool_response>" in prompts[1] and prompts[2].count("<tool_call>") >= 3

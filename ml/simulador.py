@@ -94,8 +94,15 @@ class _Mira:
         return dx, dy
 
 
+ARANHA = dict(centro=(0.0, 4.0, 12.0), yaw=(8.0, 40.0), pitch=(-6.0, 16.0), dist=(10.0, 18.0), raio=0.35, vida_ms=2500.0)
+
+
 def simular_partida(perfil: Perfil, seed: int, duracao_s: float = 30.0, modo: str = "refem") -> list[dict]:
-    """Devolve a lista de eventos de uma partida, no formato do contrato."""
+    """Devolve a lista de eventos de uma partida, no formato do contrato.
+
+    modo "refem"/"flick": alvos sorteados em ±45° (o modo original). modo "aranha": a fase de ida e volta da
+    ranqueada (alvo no centro sem tempo limite, alternando com um alvo na borda que some em 2,5 s).
+    """
     rng_alvos = random.Random(seed)        # mesma sequência de alvos para todos com a mesma seed
     rng = random.Random(seed * 7919 + {"humano": 1, "rage": 2, "humanizado": 3}[perfil.tipo] * 101 + int(perfil.habilidade * 1e6))
     mira = _Mira(perfil.sens)
@@ -139,14 +146,25 @@ def simular_partida(perfil: Perfil, seed: int, duracao_s: float = 30.0, modo: st
 
     while t < fim - 200:
         classe = "refem" if modo == "refem" and rng_alvos.random() < ALVO["chance_refem"] else "inimigo"
-        yaw = rng_alvos.uniform(-ALVO["yaw_max"], ALVO["yaw_max"])
-        pitch = rng_alvos.uniform(*ALVO["pitch"])
-        dist = rng_alvos.uniform(*ALVO["dist"])
-        raio_m = ALVO["raio_inimigo"] if classe == "inimigo" else ALVO["raio_refem"]
+        if modo == "aranha":
+            if alvo_id % 2 == 0:
+                yaw, pitch, dist = ARANHA["centro"]
+                vida = fim                                   # o alvo do centro não some
+            else:
+                yaw = rng_alvos.choice((-1, 1)) * rng_alvos.uniform(*ARANHA["yaw"])
+                pitch = rng_alvos.uniform(*ARANHA["pitch"])
+                dist = rng_alvos.uniform(*ARANHA["dist"])
+                vida = ARANHA["vida_ms"]
+            raio_m = ARANHA["raio"]
+        else:
+            yaw = rng_alvos.uniform(-ALVO["yaw_max"], ALVO["yaw_max"])
+            pitch = rng_alvos.uniform(*ALVO["pitch"])
+            dist = rng_alvos.uniform(*ALVO["dist"])
+            raio_m = ALVO["raio_inimigo"] if classe == "inimigo" else ALVO["raio_refem"]
+            vida = ALVO["vida_ms"] if classe == "inimigo" else ALVO["vida_refem_ms"]
         raio = math.degrees(math.atan(raio_m / dist))
         ev.append({"tipo": "spawn", "t": round(t, 1), "alvo": alvo_id, "classe": classe,
                    "yaw": round(yaw, 3), "pitch": round(pitch, 3), "dist": round(dist, 3), "raio_graus": round(raio, 3)})
-        vida = ALVO["vida_ms"] if classe == "inimigo" else ALVO["vida_refem_ms"]
 
         if classe == "refem":
             # humanos às vezes atiram no refém por reflexo; bots com classificador não
@@ -183,7 +201,7 @@ def simular_partida(perfil: Perfil, seed: int, duracao_s: float = 30.0, modo: st
             erro = (ey, ep)
         else:
             h = perfil.habilidade
-            reacao = rng.lognormvariate(math.log(380 - 200 * h), 0.2)
+            reacao = rng.lognormvariate(math.log(perfil.extra.get("reacao_base", 380 - 200 * h)), 0.2)
             _deriva(t, t + reacao, h)
             t_cur = t + reacao
             cy, cp = mira.yaw, mira.pitch
@@ -235,7 +253,7 @@ def simular_partida(perfil: Perfil, seed: int, duracao_s: float = 30.0, modo: st
                     t += vida
                     ev.append({"tipo": "despawn", "t": round(t, 1), "alvo": alvo_id, "motivo": "timeout"})
         alvo_id += 1
-        t += ALVO["intervalo_ms"]
+        t += 0 if modo == "aranha" else ALVO["intervalo_ms"]
 
     # amostras em lotes de 100 ms, como o jogo envia (antes dos eventos do mesmo período)
     ev = _intercalar(ev, amostras)
