@@ -20,6 +20,9 @@ TIMEOUT_S = float(os.getenv("NEUROAIM_COACH_TIMEOUT", "6"))
 # "raw": o backend monta o prompt no formato exato do treino (template do Qwen3 do Hugging Face) e usa /api/generate.
 # "chat": usa /api/chat e o template do Ollama (mais simples, mas o template precisa bater com o do treino).
 API = os.getenv("NEUROAIM_COACH_API", "raw")
+# O Ollama descarrega o modelo depois de 5 min parado, e recarregar leva de 1 a 2 min (o coach por regras assumiria).
+# -1 = manter na memória enquanto o Ollama estiver aberto.
+KEEP_ALIVE = os.getenv("NEUROAIM_COACH_KEEP_ALIVE", "-1")
 MAX_FERRAMENTAS = 3
 
 SYSTEM = (
@@ -230,16 +233,34 @@ def _chamar_llm(cli: httpx.Client, mensagens: list[dict], restante: float) -> tu
     opcoes = {"temperature": 0.4, "num_predict": 220}
     if API == "chat":
         r = cli.post(f"{OLLAMA_URL}/api/chat", timeout=restante, json={
-            "model": MODELO, "messages": mensagens, "tools": FERRAMENTAS, "stream": False, "think": False, "options": opcoes})
+            "model": MODELO, "messages": mensagens, "tools": FERRAMENTAS, "stream": False, "think": False, "options": opcoes,
+            "keep_alive": _keep_alive()})
         r.raise_for_status()
         corpo = r.json()
         return corpo["message"], corpo
     r = cli.post(f"{OLLAMA_URL}/api/generate", timeout=restante, json={
         "model": MODELO, "prompt": prompt_qwen3(mensagens, FERRAMENTAS), "raw": True, "stream": False,
-        "options": {**opcoes, "stop": ["<|im_end|>", "<|endoftext|>"]}})
+        "options": {**opcoes, "stop": ["<|im_end|>", "<|endoftext|>"]}, "keep_alive": _keep_alive()})
     r.raise_for_status()
     corpo = r.json()
     return ler_saida(corpo.get("response", "")), corpo
+
+
+def _keep_alive():
+    try:
+        return int(KEEP_ALIVE)
+    except ValueError:
+        return KEEP_ALIVE          # ex.: "30m"
+
+
+def aquecer_slm() -> str:
+    """Carrega o SLM na memória da GPU ao subir o backend (a primeira carga leva de 1 a 2 min)."""
+    try:
+        r = httpx.post(f"{OLLAMA_URL}/api/generate", json={"model": MODELO, "keep_alive": _keep_alive()}, timeout=300)
+        r.raise_for_status()
+        return "carregado"
+    except httpx.HTTPError as e:
+        return f"indisponível ({type(e).__name__}); o coach por regras responde"
 
 
 def prompt_qwen3(mensagens: list[dict], ferramentas: list[dict]) -> str:

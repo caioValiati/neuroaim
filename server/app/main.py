@@ -29,7 +29,13 @@ log = logging.getLogger("neuroaim")
 async def lifespan(_: FastAPI):
     db.init()
     await asyncio.to_thread(analises.aquecer)   # carrega os ONNX antes da primeira partida
+    tarefa = asyncio.create_task(asyncio.to_thread(_aquecer_coach))   # em paralelo: não atrasa a subida do backend
     yield
+    tarefa.cancel()
+
+
+def _aquecer_coach() -> None:
+    log.warning("coach SLM (%s): %s", coach.MODELO, coach.aquecer_slm())
 
 
 app = FastAPI(title="NeuroAim", lifespan=lifespan)
