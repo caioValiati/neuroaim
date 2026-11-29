@@ -91,6 +91,8 @@ Não há movimentação: todos jogam do mesmo ponto, o que deixa o ranking justo
 
 No menu, **"Primeira vez? Tutorial de 45 s"** ensina a olhar com o mouse, quebrar esferas e acompanhar um alvo que anda. O tutorial roda só no navegador e não conta para nada.
 
+No menu dá para **escolher a arma** (pistola, revólver, submetralhadora, fuzil, bullpup, escopeta, sniper ou a de blocos). É só o visual: o tiro, a mira e a pontuação são iguais para todas, e a escolha fica salva no navegador. Modelos do *Ultimate Gun Pack* (Quaternius, CC0), convertidos por `game/scripts/preparar_armas.py`; escala e posição de cada uma ficam em `game/public/models/armas/armas.json`.
+
 O anti-cheat nunca acusa ninguém na tela: abaixo de 50% de "humano" o resultado aparece como "Inconclusivo" ou "Movimento atípico", e quem decide é a equipe.
 
 ### Demonstração do anti-cheat (aimbot YOLO)
@@ -116,6 +118,8 @@ então não depende do template do Ollama. Para usar `/api/chat` com o template 
 | `?qualidade=baixa` | Sem antialias e meia resolução (máquinas fracas) |
 | `?teste=1` | Não trava o mouse; usado por testes automatizados |
 | `?dataset=1` | Modo de geração do dataset do YOLO (usado por `ml/yolo/gerar_dataset.mjs`) |
+| `?dataset=1&arma=<id>` | Gera os quadros com a arma escolhida (ex.: `AssaultRifle_1`) |
+| `?fps=1` | Mostra quadros por segundo e o pior quadro (para achar engasgos) |
 
 O controle virtual também tem `continuar()` (passa a tela de explicação ou de resumo) e `estado()` traz a fase atual.
 
@@ -139,6 +143,7 @@ curl -X POST http://localhost:8000/api/sessions/<session_id>/validacao -H "X-Sta
 # dados simulados (+ reais, se houver) para anti-cheat, rank e mapas de calor
 python ml/gerar_dados.py dados_sim --reais data/
 python ml/treinar_comportamento.py dados_sim
+python ml/treinar_rank.py                  # MLP de rank na geometria da ida e volta (substitui o rank.onnx)
 python ml/mira/treinar.py dados_sim/mapas 15 cpu        # ou device 0 na GPU
 
 # dataset e treino do YOLO (com o jogo rodando em http://localhost:5173)

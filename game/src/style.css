@@ -269,6 +269,18 @@ body.modo-dataset .tela, body.modo-dataset #toast { display: none !important; }
 .config { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 8px;
   background: rgba(22, 25, 30, .82); border: 1px solid var(--borda); }
 .config label { flex-direction: row; color: var(--texto); font-size: 14px; }
+/* Escolha da arma (só visual) */
+.config-arma { align-items: center; }
+.arma-rot { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--texto); }
+.arma-rot small { font-size: 11px; color: var(--fraco); }
+.arma-escolha { display: flex; align-items: stretch; border: 1px solid var(--borda); border-radius: 6px; overflow: hidden; }
+.arma-escolha button { width: 32px; background: var(--painel2); color: var(--texto); border: 0; font-size: 20px; font-weight: 700; cursor: pointer; }
+.arma-escolha button:hover { background: #2a3038; }
+.arma-escolha button:focus-visible { outline: 2px solid var(--alvo); outline-offset: -2px; }
+.arma-vitrine { position: relative; width: 170px; height: 64px; background: #101317; }
+.arma-vitrine canvas { width: 100%; height: 100%; display: block; }
+.arma-vitrine span { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-size: 11px; letter-spacing: .08em;
+  text-transform: uppercase; color: var(--texto); text-shadow: 0 1px 2px #000; pointer-events: none; }
 .stepper { display: flex; align-items: stretch; border: 1px solid var(--borda); border-radius: 6px; overflow: hidden; }
 .stepper button { width: 36px; background: var(--painel2); border: 0; font-size: 18px; font-weight: 700; text-align: center !important; }
 .stepper button:hover { background: #2a3038; }

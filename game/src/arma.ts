@@ -2,12 +2,15 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { brilho, chapado } from './blockout';
 
-/** Ajustes do modelo externo (public/models/arma.json, opcional): editáveis sem rebuild. */
-interface AjusteArma {
-  comprimento: number;                    // metros no maior eixo (a pistola de blocos tem ~0,18 m)
-  rotacao: [number, number, number];      // graus, depois do alinhamento automático (ex.: [0, 180, 0] se o cano ficar para trás)
-  posicao: [number, number, number];      // metros, deslocamento fino na tela
+/** Visual da arma (só a aparência: a mecânica do tiro é a mesma). Catálogo em public/models/armas/armas.json. */
+export interface SkinArma {
+  id: string;
+  nome: string;
+  boca?: [number, number, number];        // boca do cano no espaço do modelo (m), onde aparece o clarão
+  escala?: number;
+  posicao?: [number, number, number];     // ajuste fino na tela (m)
 }
+const PADRAO: SkinArma = { id: 'blocos', nome: 'Protótipo' };
 
 /**
  * Pistola em primeira pessoa, desenhada numa cena/câmera próprias (por cima do mapa, sem atravessar paredes).
@@ -18,6 +21,10 @@ export class Arma {
   readonly camera = new THREE.PerspectiveCamera(52, 1, 0.01, 10);
   private raiz = new THREE.Group();
   private modelo = new THREE.Group();
+  private blocos = new THREE.Group();
+  private catalogo: SkinArma[] = [PADRAO];
+  private cache = new Map<string, THREE.Object3D>();
+  private skin: SkinArma = PADRAO;
   private clarao: THREE.Sprite;
   private luzClarao: THREE.PointLight;
   private recuo = 0;
@@ -32,7 +39,8 @@ export class Arma {
     const key = new THREE.DirectionalLight(0xffffff, 1.8);
     key.position.set(-1, 2, 1.5);
     this.cena.add(key);
-    this.modelo.add(...pistola());
+    this.blocos.add(...pistola());
+    this.modelo.add(this.blocos);
     this.modelo.rotation.y = Math.PI + 0.06;   // cano para -Z (frente), levemente voltado para a mira
     this.modelo.scale.setScalar(0.85);
     this.raiz.add(this.modelo);
@@ -85,40 +93,67 @@ export class Arma {
     this.luzClarao.position.copy(this.cameraJogo.position);
   }
 
-  /**
-   * Troca a pistola de blocos por public/models/arma.glb, se existir (ex.: gerada no Tripo). O maior eixo do modelo
-   * vira o cano, apontado para a frente; public/models/arma.json corrige escala, giro e posição. Sem arquivo, nada muda.
-   */
-  async carregarModelo(): Promise<boolean> {
-    const ajuste: AjusteArma = { comprimento: 0.2, rotacao: [0, 0, 0], posicao: [0, 0, 0] };
+  /** Lê o catálogo de armas (public/models/armas/armas.json). Sem ele, só existe a pistola de blocos. */
+  async carregarCatalogo(): Promise<SkinArma[]> {
     try {
-      const r = await fetch('/models/arma.json');
-      if (r.ok) Object.assign(ajuste, await r.json());
-    } catch { /* sem ajuste: usa o padrão */ }
-    let cena: THREE.Object3D;
-    try {
-      cena = (await new GLTFLoader().loadAsync('/models/arma.glb')).scene;
-    } catch {
-      return false;
+      const r = await fetch('/models/armas/armas.json');
+      if (r.ok) {
+        const lista = (await r.json()) as SkinArma[];
+        if (Array.isArray(lista) && lista.length) this.catalogo = lista;
+      }
+    } catch { /* fica só a de blocos */ }
+    return this.catalogo;
+  }
+
+  /** Troca o visual da arma. Modelos carregados ficam em cache; se um falhar, volta para a de blocos. */
+  async usar(id: string): Promise<SkinArma> {
+    const skin = this.catalogo.find((a) => a.id === id) ?? PADRAO;
+    let obj: THREE.Object3D = this.blocos;
+    if (skin.id !== 'blocos') {
+      try {
+        obj = await this.modeloSkin(skin.id);
+      } catch {
+        return this.usar('blocos');
+      }
     }
-    const caixa = new THREE.Box3().setFromObject(cena);
-    const tam = caixa.getSize(new THREE.Vector3());
-    cena.position.sub(caixa.getCenter(new THREE.Vector3()));          // centraliza
-    const alinhado = new THREE.Group();
-    alinhado.add(cena);
-    const maior = Math.max(tam.x, tam.y, tam.z);
-    if (maior === tam.x) alinhado.rotation.y = -Math.PI / 2;            // maior eixo -> Z (o cano)
-    else if (maior === tam.y) alinhado.rotation.x = Math.PI / 2;
-    alinhado.scale.setScalar(ajuste.comprimento / maior);
-    const ajustado = new THREE.Group();
-    ajustado.add(alinhado);
-    ajustado.rotation.set(...(ajuste.rotacao.map((g) => (g * Math.PI) / 180) as [number, number, number]));
-    ajustado.position.set(...ajuste.posicao);
-    cena.traverse((o) => { o.frustumCulled = false; });
+    this.skin = skin;
     this.modelo.clear();
-    this.modelo.add(ajustado);
-    this.modelo.scale.setScalar(1);
-    return true;
+    this.modelo.add(obj);
+    const e = skin.id === 'blocos' ? 0.85 : skin.escala ?? 1;
+    const [px, py, pz] = skin.posicao ?? [0, 0, 0];
+    this.modelo.scale.setScalar(e);
+    this.modelo.position.set(px, py, pz);
+    // o modelo está girado 180° (cano para -Z): a boca (x, y, z) do modelo fica em (-x, y, -z) na tela
+    if (skin.boca) {
+      const [bx, by, bz] = skin.boca;
+      this.clarao.position.set(-bx * e + px, by * e + py + 0.004, -bz * e + pz - 0.03);
+    } else {
+      this.clarao.position.set(0.005, 0.03, -0.24);
+    }
+    return skin;
+  }
+
+  /** Cópia do modelo atual para a vitrine do menu (compartilha geometria e materiais). */
+  copiaAtual(): { obj: THREE.Object3D; skin: SkinArma } {
+    return { obj: this.modelo.children[0]?.clone(true) ?? new THREE.Group(), skin: this.skin };
+  }
+
+  private async modeloSkin(id: string): Promise<THREE.Object3D> {
+    const pronto = this.cache.get(id);
+    if (pronto) return pronto;
+    const cena = (await new GLTFLoader().loadAsync(`/models/armas/${id}.glb`)).scene;
+    cena.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      o.frustumCulled = false;
+      if (m && 'metalness' in m) {
+        // as cores do pack são quase pretas: clareia um pouco e dá brilho de metal para ler bem no cenário escuro
+        m.color.multiplyScalar(2.2);
+        m.metalness = 0.45;
+        m.roughness = 0.45;
+      }
+    });
+    this.cache.set(id, cena);
+    return cena;
   }
 
   /** Compila o shader do clarão antes do primeiro tiro (senão o primeiro disparo engasga). */

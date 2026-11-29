@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Alvos } from './alvos';
-import { Arma } from './arma';
+import { Arma, type SkinArma } from './arma';
+import { Vitrine } from './vitrine';
 import { BotVisao } from './bot';
 import { DEG } from './angulos';
 import { api, ErroApi, online, type Jogador } from './api';
@@ -101,7 +102,9 @@ function loop(agora: number): void {
 const modoDataset = new URLSearchParams(location.search).has('dataset');
 if (modoDataset) {
   document.body.classList.add('modo-dataset');
-  const pronto = Promise.all([alvos.carregarModelos(), arma.carregarModelo()]);   // o dataset vê a mesma arma do jogo
+  // ?arma=<id>: arma que aparece nos quadros (para conferir o YOLO com cada visual)
+  const idArma = new URLSearchParams(location.search).get('arma') ?? 'blocos';
+  const pronto = Promise.all([alvos.carregarModelos(), arma.carregarCatalogo().then(() => arma.usar(idArma))]);
   (window as unknown as { neuroaimDataset: unknown }).neuroaimDataset = {
     quadro: async (seed: number) => {
       await pronto;
@@ -111,7 +114,6 @@ if (modoDataset) {
 } else {
   alvos.aquecer(renderer, camera);   // compila os shaders agora (no menu), não no primeiro alvo da fase
   arma.aquecer(renderer);
-  void arma.carregarModelo().then((ok) => { if (ok) arma.aquecer(renderer); });   // public/models/arma.glb, se houver
   requestAnimationFrame(loop);
 }
 
@@ -190,6 +192,33 @@ document.querySelectorAll<HTMLButtonElement>('[data-sens]').forEach((b) => b.add
   const v = Math.min(5, Math.max(0.1, Math.round((parseFloat(campo.value || '1') + parseFloat(b.dataset.sens!)) * 100) / 100));
   campo.value = v.toFixed(2);
   mira.sens = v;
+}));
+
+// ------------------------------------------------------------------ escolha da arma (só visual)
+const CHAVE_ARMA = 'neuroaim.arma';
+let armas: SkinArma[] = [];
+let vitrine: Vitrine | null = null;
+async function escolherArma(id: string): Promise<void> {
+  const skin = await arma.usar(id);
+  arma.aquecer(renderer);
+  $('arma-nome').textContent = skin.nome;
+  try { localStorage.setItem(CHAVE_ARMA, skin.id); } catch { /* sem armazenamento: só não lembra */ }
+  vitrine ??= new Vitrine($<HTMLCanvasElement>('arma-vitrine'));
+  vitrine.mostrar(arma.copiaAtual().obj);
+}
+if (!modoDataset) {
+  void arma.carregarCatalogo().then((lista) => {
+    armas = lista;
+    let salva = 'blocos';
+    try { salva = localStorage.getItem(CHAVE_ARMA) ?? 'blocos'; } catch { /* idem */ }
+    $('seletor-arma').classList.toggle('oculto', armas.length < 2);
+    return escolherArma(salva);
+  });
+}
+document.querySelectorAll<HTMLButtonElement>('[data-arma]').forEach((b) => b.addEventListener('click', () => {
+  if (!armas.length) return;
+  const atual = Math.max(0, armas.findIndex((a) => a.id === arma.copiaAtual().skin.id));
+  void escolherArma(armas[(atual + Number(b.dataset.arma) + armas.length) % armas.length].id);
 }));
 
 $('form-cadastro').addEventListener('submit', async (e) => {

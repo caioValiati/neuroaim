@@ -1,0 +1,111 @@
+[
+ {
+  "id": "blocos",
+  "nome": "Protótipo"
+ },
+ {
+  "id": "Pistol_1",
+  "nome": "Pistola",
+  "boca": [
+   0.0,
+   0.0,
+   0.1747
+  ],
+  "escala": 1.0,
+  "posicao": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "id": "Revolver_2",
+  "nome": "Revólver",
+  "boca": [
+   0.0,
+   0.0,
+   0.2023
+  ],
+  "escala": 1.0,
+  "posicao": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "id": "SubmachineGun_2",
+  "nome": "Submetralhadora",
+  "boca": [
+   0.0,
+   0.0,
+   0.1866
+  ],
+  "escala": 1.0,
+  "posicao": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "id": "AssaultRifle_1",
+  "nome": "Fuzil",
+  "boca": [
+   0.0,
+   0.0,
+   0.495
+  ],
+  "escala": 1.0,
+  "posicao": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "id": "Bullpup_1",
+  "nome": "Bullpup",
+  "boca": [
+   0.0,
+   0.0,
+   0.3741
+  ],
+  "escala": 0.8,
+  "posicao": [
+   0.02,
+   -0.01,
+   0
+  ]
+ },
+ {
+  "id": "Shotgun_SawedOff",
+  "nome": "Escopeta",
+  "boca": [
+   0.0,
+   0.0,
+   0.387
+  ],
+  "escala": 1.0,
+  "posicao": [
+   0,
+   0,
+   0
+  ]
+ },
+ {
+  "id": "SniperRifle_1",
+  "nome": "Sniper",
+  "boca": [
+   0.0,
+   0.0,
+   0.7278
+  ],
+  "escala": 0.9,
+  "posicao": [
+   0,
+   0,
+   0
+  ]
+ }
+]
