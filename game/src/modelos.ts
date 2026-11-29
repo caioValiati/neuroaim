@@ -15,11 +15,20 @@ const hitboxMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, d
  * Hitbox invisível de cada classe. Só ela conta no tiro (Alvos.atingido), e o backend refaz a
  * mesma geometria para conferir os acertos (server/app/auditoria.py). Mudou aqui? Mude lá.
  */
+// Geometrias compartilhadas por raio: criar uma por alvo enchia a memória da GPU ao longo das partidas (dezenas de
+// alvos por fase, nunca liberados) e cada uma tinha de ser enviada à placa no quadro em que o alvo nascia.
+const geometrias = new Map<string, THREE.BufferGeometry>();
+function geo(chave: string, criar: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  let g = geometrias.get(chave);
+  if (!g) { g = criar(); geometrias.set(chave, g); }
+  return g;
+}
+
 export function hitboxAlvo(classe: Classe, raio: number): THREE.Mesh {
-  const geo = classe === 'inimigo'
-    ? new THREE.SphereGeometry(raio, 12, 8)
-    : new THREE.CapsuleGeometry(raio * 0.75, raio * 1.6, 4, 8);
-  const m = new THREE.Mesh(geo, hitboxMat);
+  const g = classe === 'inimigo'
+    ? geo(`hit-e-${raio}`, () => new THREE.SphereGeometry(raio, 12, 8))
+    : geo(`hit-r-${raio}`, () => new THREE.CapsuleGeometry(raio * 0.75, raio * 1.6, 4, 8));
+  const m = new THREE.Mesh(g, hitboxMat);
   m.userData.hitbox = true;
   return m;
 }
@@ -34,17 +43,19 @@ const COR_ALVO_ACESO = 0xb8f4ff;
  * Inimigo: esfera lisa ciano com contorno escuro (fica visível em qualquer fundo).
  * O material é próprio de cada alvo para o rastreio poder "acender" só o alvo na mira.
  */
+const matContorno = new THREE.MeshBasicMaterial({ color: 0x06222e, side: THREE.BackSide });
+
 export function criarEsfera(raio: number): THREE.Group {
   const g = new THREE.Group();
   const visual = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({ color: COR_ALVO, emissive: 0x0b8fc4, emissiveIntensity: 0.55, roughness: 0.32, metalness: 0 });
-  const corpo = new THREE.Mesh(new THREE.SphereGeometry(raio * 0.97, 40, 24), mat);
-  const contorno = new THREE.Mesh(new THREE.SphereGeometry(raio, 40, 24), new THREE.MeshBasicMaterial({ color: 0x06222e, side: THREE.BackSide }));
+  const corpo = new THREE.Mesh(geo(`esf-${raio}`, () => new THREE.SphereGeometry(raio * 0.97, 40, 24)), mat);
+  const contorno = new THREE.Mesh(geo(`cont-${raio}`, () => new THREE.SphereGeometry(raio, 40, 24)), matContorno);
   contorno.scale.setScalar(1.05);
   visual.add(corpo, contorno);
   g.add(sombra(visual), hitboxAlvo('inimigo', raio));
   g.userData.visual = visual;
-  g.userData.material = mat;
+  g.userData.material = mat;          // próprio do alvo: liberado em Alvos.remover
   return g;
 }
 
@@ -59,7 +70,17 @@ export function acenderEsfera(obj: THREE.Object3D, aceso: boolean): void {
 }
 
 /** Refém: boneco de blocos azul com as mãos para cima. */
+/** Refém: modelo montado uma vez por raio e clonado (clones compartilham geometria e materiais). */
+const refens = new Map<number, THREE.Group>();
 export function criarRefem(raio: number): THREE.Group {
+  let base = refens.get(raio);
+  if (!base) { base = montarRefem(raio); refens.set(raio, base); }
+  const g = base.clone(true);
+  g.userData.visual = g.children[0];
+  return g;
+}
+
+function montarRefem(raio: number): THREE.Group {
   const g = new THREE.Group();
   const visual = new THREE.Group();
   const h = raio * 2.6;                       // altura total da figura
@@ -82,7 +103,6 @@ export function criarRefem(raio: number): THREE.Group {
   }
   visual.position.y = -u * 1.6;               // centraliza a figura no ponto do alvo
   g.add(sombra(visual), hitboxAlvo('refem', raio));
-  g.userData.visual = visual;
   return g;
 }
 

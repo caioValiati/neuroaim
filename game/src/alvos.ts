@@ -101,7 +101,27 @@ export class Alvos {
     const a = this.ativos.get(id);
     if (!a) return;
     this.grupo.remove(a.obj);
+    (a.obj.userData.material as THREE.Material | undefined)?.dispose();   // material próprio do alvo (as geometrias são compartilhadas)
     this.ativos.delete(id);
+  }
+
+  /**
+   * Compila os shaders de alvo, refém e fagulha antes da primeira partida. Sem isso, o navegador compila tudo no
+   * quadro em que o primeiro alvo aparece e o jogo engasga bem no começo da fase.
+   */
+  aquecer(renderer: THREE.WebGLRenderer, camera: THREE.Camera): void {
+    const id = this.proximoId;
+    const temp = [this.criar('inimigo', 0, 0, 12, 0), this.criar('refem', 8, 0, 12, 0)];
+    for (const a of temp) a.obj.scale.setScalar(1);
+    const fagulha = new THREE.Mesh(this.geoFagulha, new THREE.MeshBasicMaterial({ color: COR_ALVO, transparent: true }));
+    fagulha.position.copy(temp[0].obj.position);
+    this.cena.add(fagulha);
+    renderer.compile(this.cena, camera);
+    renderer.render(this.cena, camera);
+    this.cena.remove(fagulha);
+    fagulha.material.dispose();
+    for (const a of temp) this.remover(a.id);
+    this.proximoId = id;                       // os ids da partida continuam começando do mesmo ponto
   }
 
   /** Remove o alvo com um estouro de fagulhas (feedback do acerto). */

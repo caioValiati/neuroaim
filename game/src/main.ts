@@ -68,7 +68,21 @@ window.addEventListener('resize', () => {
 
 const miraCentro = document.getElementById('mira-centro')!;
 let ultimoQuadro = performance.now();
+
+// ?fps=1: mostra quadros por segundo e o pior quadro (para achar engasgos)
+const painelFps = new URLSearchParams(location.search).has('fps') ? document.body.appendChild(document.createElement('div')) : null;
+if (painelFps) painelFps.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;font:12px monospace;color:#9f9;background:#000a;padding:3px 6px;pointer-events:none';
+let fpsQuadros = 0, fpsPior = 0, fpsDesde = performance.now();
+function medirFps(agora: number, dtMs: number): void {
+  fpsQuadros++;
+  fpsPior = Math.max(fpsPior, dtMs);
+  if (agora - fpsDesde < 500) return;
+  painelFps!.textContent = `${Math.round((fpsQuadros * 1000) / (agora - fpsDesde))} fps · pior quadro ${fpsPior.toFixed(0)} ms`;
+  fpsQuadros = 0; fpsPior = 0; fpsDesde = agora;
+}
+
 function loop(agora: number): void {
+  if (painelFps) medirFps(agora, agora - ultimoQuadro);
   const dt = Math.min(0.05, (agora - ultimoQuadro) / 1000);
   ultimoQuadro = agora;
   partida.tick(agora);
@@ -95,6 +109,8 @@ if (modoDataset) {
     },
   };
 } else {
+  alvos.aquecer(renderer, camera);   // compila os shaders agora (no menu), não no primeiro alvo da fase
+  arma.aquecer(renderer);
   requestAnimationFrame(loop);
 }
 
@@ -224,29 +240,41 @@ async function prepararTreino(cenario: Cenario, drill?: Drill): Promise<void> {
 let continuarAgora: (() => void) | null = null;
 
 /**
- * Espera um clique para seguir. Com a mira travada (Pointer Lock), qualquer clique vale;
- * sem trava, o clique na tela pede a trava. No aimbot, segue sozinho depois de `autoMs`.
+ * Telas entre as fases (explicação e resumo) funcionam como um modal: o mouse é solto, aparece o cursor e só o
+ * botão (ou Enter/Espaço) segue. Na explicação da fase, o clique pede a trava do mouse de novo e então vem a
+ * contagem; no resumo não (a próxima tela é a explicação).
+ * No aimbot, segue sozinho depois de `autoMs`.
  */
-function esperarClique(tela: HTMLElement, autoMs?: number): Promise<void> {
+function esperarClique(tela: HTMLElement, autoMs?: number, travar = true): Promise<void> {
   return new Promise((ok) => {
+    const bot = !!pendente?.bot;
+    const botao = tela.querySelector<HTMLButtonElement>('.btn.primario');
     let feito = false;
+    let seguindo = false;
     const fim = () => {
       if (feito) return;
       feito = true;
-      document.removeEventListener('mousedown', aoMouse, true);
-      tela.removeEventListener('click', aoClique);
+      botao?.removeEventListener('click', seguir);
+      document.removeEventListener('keydown', aoTecla, true);
       window.clearTimeout(timer);
       continuarAgora = null;
       ok();
     };
-    const aoMouse = (e: MouseEvent) => { if (mira.travado && e.button === 0) fim(); };
-    const aoClique = async (e: MouseEvent) => {
-      if ((e.target as HTMLElement).closest('[data-sair]')) return;   // o botão de voltar não começa a fase
-      if (!pendente?.bot) await mira.travar();
+    const seguir = async () => {
+      if (feito || seguindo) return;
+      seguindo = true;
+      if (!bot && travar) await mira.travar();
       fim();
     };
-    document.addEventListener('mousedown', aoMouse, true);
-    tela.addEventListener('click', aoClique);
+    const aoTecla = (e: KeyboardEvent) => {
+      if (e.code !== 'Enter' && e.code !== 'Space' && e.code !== 'NumpadEnter') return;
+      e.preventDefault();
+      void seguir();
+    };
+    if (!bot && mira.travado) document.exitPointerLock();   // solta o mouse: o jogo fica parado atrás da tela
+    botao?.addEventListener('click', seguir);
+    document.addEventListener('keydown', aoTecla, true);
+    window.setTimeout(() => botao?.focus(), 0);
     const timer = autoMs ? window.setTimeout(fim, autoMs) : undefined;
     continuarAgora = fim;
   });
@@ -277,10 +305,10 @@ const ui: UIPartida = {
     $('brief-ilustra').innerHTML = ilustracao(fase.cenario);
     $('brief-regras').innerHTML = info.regras.map((r) => `<li>${esc(r)}</li>`).join('');
     $('brief-pontos').textContent = info.pontos;
-    $('brief-ok').textContent = pendente?.bot ? 'O aimbot começa sozinho…' : 'Clique para começar';
+    $('brief-ok').textContent = pendente?.bot ? 'O aimbot começa sozinho…' : 'Começar';
     $('brief-nota').textContent = pendente?.ranqueado
-      ? 'Sua tentativa já começou: siga até o fim · a contagem de 3 s vem depois do clique'
-      : mira.travado ? 'Clique em qualquer lugar para começar · Esc e depois Voltar para sair' : 'A contagem de 3 s começa depois do clique · Esc volta ao menu';
+      ? 'Sua tentativa já começou: siga até o fim · Enter também começa · a contagem de 3 s vem depois'
+      : 'Enter também começa · a contagem de 3 s vem depois · Esc volta ao menu';
     mostrar('briefing');
     await esperarClique($('briefing'), pendente?.bot ? 2500 : undefined);
     if (partida.cancelada) return;
@@ -310,7 +338,7 @@ const ui: UIPartida = {
     $('resumo-ok').textContent = `Próxima fase: ${INFO[fases[i + 1].cenario].nome}`;
     mostrar('resumo-fase');
     som.largada();
-    await esperarClique($('resumo-fase'), pendente?.bot ? 3000 : undefined);
+    await esperarClique($('resumo-fase'), pendente?.bot ? 3000 : undefined, false);
   },
 };
 

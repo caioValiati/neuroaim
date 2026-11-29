@@ -77,6 +77,13 @@ export class Arma {
     this.luzClarao.position.copy(this.cameraJogo.position);
   }
 
+  /** Compila o shader do clarão antes do primeiro tiro (senão o primeiro disparo engasga). */
+  aquecer(renderer: THREE.WebGLRenderer): void {
+    this.clarao.visible = true;
+    renderer.compile(this.cena, this.camera);
+    this.clarao.visible = false;
+  }
+
   desenhar(renderer: THREE.WebGLRenderer): void {
     if (!this.visivel) return;
     renderer.clearDepth();
