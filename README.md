@@ -88,7 +88,7 @@ As premissas do custo (preço da API, dólar, potência do notebook e tarifa de 
 Antes da primeira fase aparece a visão geral (as 3 fases e o tempo). Antes de cada fase, uma tela explica o que fazer, com uma
 animação da mecânica e como a fase pontua; depois de clicar vem a contagem 3-2-1. Entre as fases, um resumo mostra os pontos
 da fase e o total até ali. No fim, a pontuação total, um cartão por fase e o que as IAs acharam. Os alvos são esferas ciano
-num cenário escuro e neutro; no rastreio a esfera e a mira acendem quando a mira está em cima.
+num cenário escuro e neutro; no rastreio a esfera e a mira acendem quando a mira está em cima, e uma barra de vida em cima do alvo desce enquanto você pontua (ao zerar, o alvo "quebra" e a vida volta; é só visual, a pontuação é o tempo na mira).
 
 Os mesmos cenários existem como treino livre de 30 s (Grade, Ida e volta, Rastreio e Refém), sem contar para o ranking.
 
