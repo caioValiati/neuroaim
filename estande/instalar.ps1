@@ -60,7 +60,8 @@ foreach ($cmd in $pacotes.Keys) {
 Passo 'Modelo do coach (.gguf)'
 $Destino = Join-Path $Repo 'coach\neuroaim-coach-Q4_K_M.gguf'
 if (-not $Gguf) {
-  $achado = Get-ChildItem -Path (Join-Path $env:USERPROFILE 'Downloads'), (Join-Path $env:USERPROFILE 'Documents'), (Join-Path $env:USERPROFILE 'Desktop') -Filter '*.gguf' -Recurse -Depth 2 -ErrorAction SilentlyContinue |
+  $achado = @(Get-ChildItem -Path $Repo -Filter '*.gguf' -ErrorAction SilentlyContinue) +
+    @(Get-ChildItem -Path (Join-Path $env:USERPROFILE 'Downloads'), (Join-Path $env:USERPROFILE 'Documents'), (Join-Path $env:USERPROFILE 'Desktop') -Filter '*.gguf' -Recurse -Depth 2 -ErrorAction SilentlyContinue) |
     Where-Object { $_.FullName -ne $Destino } | Sort-Object Length -Descending | Select-Object -First 1
   if ($achado) { $Gguf = $achado.FullName }
 }

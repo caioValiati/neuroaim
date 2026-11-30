@@ -33,6 +33,14 @@ if ($Rede) {
     try { Start-Process powershell -Verb RunAs -Wait -ArgumentList '-NoProfile', '-Command', $regra } catch { Write-Host '[AVISO] sem permissao de administrador: aceite o aviso do firewall quando o Python abrir a porta.' }
   }
 }
+# o coach SLM precisa ter sido criado no Ollama pelo estande\instalar.ps1 (ou coach\instalar_coach.py)
+try {
+  $modelos = (Invoke-RestMethod 'http://localhost:11434/api/tags' -TimeoutSec 5).models.name
+  if (-not ($modelos | Where-Object { $_ -like 'neuroaim-coach*' })) {
+    Write-Host '[AVISO] O modelo neuroaim-coach nao existe no Ollama: o coach por regras vai responder.' -ForegroundColor Yellow
+    Write-Host '        Coloque o .gguf em coach\neuroaim-coach-Q4_K_M.gguf e rode: server\.venv\Scripts\python.exe coach\instalar_coach.py' -ForegroundColor Yellow
+  }
+} catch { Write-Host '[AVISO] Ollama nao respondeu: o coach por regras vai responder.' -ForegroundColor Yellow }
 $server = Join-Path $Repo 'server'
 $game = Join-Path $Repo 'game'
 Start-Process powershell -ArgumentList '-NoExit', '-Command', "`$host.UI.RawUI.WindowTitle='NeuroAim backend'; cd '$server'; `$env:NEUROAIM_STAFF_PIN='$Pin'; .\.venv\Scripts\python.exe -m uvicorn app.main:app --host $hostBackend --port 8000"
