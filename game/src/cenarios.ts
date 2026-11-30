@@ -17,7 +17,7 @@ export const CEN = {
     yawMin: 8, yawMax: 40, pitchMin: -6, pitchMax: 16, distMin: 10, distMax: 18,
     raio: 0.35, vidaMs: 2500,
   },
-  rastreio: { dist: 12, pitch: 4, yawMax: 35, raio: 0.55, trechoMin: 400, trechoMax: 1200, velMin: 20, velMax: 45, chanceVirar: 0.65 },
+  rastreio: { dist: 12, pitch: 4, yawMax: 35, raio: 0.55, trechoMin: 600, trechoMax: 1500, velMin: 14, velMax: 32, chanceVirar: 0.55 },
 } as const;
 
 export interface PosAlvo { yaw: number; pitch: number; dist: number }

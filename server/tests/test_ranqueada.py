@@ -40,7 +40,7 @@ def test_cenarios_iguais_aos_do_jogo():
         [[0, 4, 12], [9.551, 6.585, 12.711], [0, 4, 12], [29.647, 8.192, 13.093]]
 
     t = C.TrajetoriaRastreio(C.rng_fase(SEED, "rastreio"), 20000)
-    assert [round(t.yaw_em(ms), 3) for ms in (0, 500, 1234, 5000, 12345, 19999)] == [0, -19.391, -22.751, -24.808, 33.978, -8.8]
+    assert [round(t.yaw_em(ms), 3) for ms in (0, 500, 1234, 5000, 12345, 19999)] == [0, -13.761, -33.963, -30.888, 19.698, -32.94]
 
 
 def test_jogador_honesto_passa_e_soma_as_fases():

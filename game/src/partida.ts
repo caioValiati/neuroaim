@@ -47,7 +47,10 @@ export interface UIPartida {
   depoisDaFase(i: number, fase: Fase, placar: PlacarFase, total: number): Promise<void>;
 }
 
-type Evento = 'tick' | 'acerto' | 'refem';
+/** Tempo na mira para "quebrar" o alvo do rastreio (só visual). */
+const VIDA_RASTREIO_MS = 1000;
+
+type Evento = 'tick' | 'acerto' | 'refem' | 'quebra';
 
 /** Pontuação de cada fase: a mesma fórmula do backend (server/app/stats.py → pontuar_fase). */
 export function pontuarFase(p: Omit<PlacarFase, 'score'>): number {
@@ -89,6 +92,12 @@ export class Partida {
   aoCoach: ((c: Record<string, unknown>) => void) | null = null;
   /** Rastreio: mira em cima do alvo neste quadro? (HUD e mira mudam de cor) */
   naMira = false;
+  /**
+   * Rastreio: "vida" do alvo, só visual (1 = cheia). Desce enquanto a mira está em cima; ao zerar, o alvo "quebra"
+   * (fagulhas e som) e a vida volta. A pontuação continua sendo o tempo na mira.
+   */
+  vidaRastreio = 1;
+  quebrasRastreio = 0;
 
   constructor(private camera: THREE.PerspectiveCamera, private mira: Mira, private alvos: Alvos) {}
 
@@ -97,6 +106,8 @@ export class Partida {
   /** Uma fase está rodando agora (alvos na tela, mouse gravado). */
   get emFase(): boolean { return this.faseAtual !== null; }
   get cenarioAtual(): Cenario | null { return this.faseAtual?.cenario ?? null; }
+  /** Alvo que anda no rastreio (para a barra de vida na tela). */
+  get alvoRastreio(): Alvo | undefined { return this.faseAtual?.cenario === 'rastreio' ? this.vivos.values().next().value : undefined; }
   get cancelada(): boolean { return this._cancelada; }
 
   /**
@@ -189,6 +200,8 @@ export class Partida {
         break;
       case 'rastreio': {
         this.trajetoria = new TrajetoriaRastreio(this.rng, fase.duracaoS * 1000);
+        this.vidaRastreio = 1;
+        this.quebrasRastreio = 0;
         const r = CEN.rastreio;
         this.criarAlvo('inimigo', this.trajetoria.yawEm(0), r.pitch, r.dist, t, r.raio, Infinity);
         break;
@@ -234,7 +247,15 @@ export class Partida {
           this.alvos.mover(a, this.trajetoria.yawEm(tFase), CEN.rastreio.pitch);
           this.naMira = angulo(this.mira.yaw, this.mira.pitch, a.yaw, a.pitch) <= a.raioGraus;
           this.alvos.acender(a, this.naMira);
-          if (this.naMira) this.placar.noAlvoMs += dt;
+          if (this.naMira) {
+            this.placar.noAlvoMs += dt;
+            this.vidaRastreio -= dt / VIDA_RASTREIO_MS;
+            if (this.vidaRastreio <= 0) {
+              this.vidaRastreio = 1;
+              this.quebrasRastreio++;
+              this.ouvinte?.('quebra', this.placar, 0, fase);
+            }
+          }
           this.placar.fracaoNoAlvo = this.placar.noAlvoMs / Math.max(1, tFase);
           this.atualizarPlacar();
         }

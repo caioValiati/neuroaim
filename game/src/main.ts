@@ -82,6 +82,26 @@ function medirFps(agora: number, dtMs: number): void {
   fpsQuadros = 0; fpsPior = 0; fpsDesde = agora;
 }
 
+// Rastreio: barra de vida em cima do alvo (desce enquanto a mira está nele) e um tique baixinho enquanto pontua.
+// É um elemento da página, fora do canvas: o bot de visão e o dataset do YOLO não a veem.
+const barraVida = document.getElementById('barra-vida')!;
+const barraVidaFill = barraVida.firstElementChild as HTMLElement;
+const pontoTela = new THREE.Vector3();
+let proximoTique = 0;
+function atualizarBarraVida(agora: number): void {
+  const a = partida.alvoRastreio;
+  if (!a) { barraVida.classList.add('oculto'); return; }
+  camera.updateMatrixWorld();
+  pontoTela.copy(a.obj.position).add(new THREE.Vector3(0, a.raioM * 1.9, 0)).project(camera);
+  if (pontoTela.z > 1) { barraVida.classList.add('oculto'); return; }          // atrás da câmera
+  barraVida.classList.remove('oculto');
+  barraVida.style.left = `${((pontoTela.x + 1) / 2) * window.innerWidth}px`;
+  barraVida.style.top = `${((1 - pontoTela.y) / 2) * window.innerHeight}px`;
+  barraVidaFill.style.transform = `scaleX(${partida.vidaRastreio})`;
+  barraVida.classList.toggle('na-mira', partida.naMira);
+  if (partida.naMira && agora >= proximoTique) { som.naMira(); proximoTique = agora + 180; }
+}
+
 function loop(agora: number): void {
   if (painelFps) medirFps(agora, agora - ultimoQuadro);
   const dt = Math.min(0.05, (agora - ultimoQuadro) / 1000);
@@ -90,6 +110,7 @@ function loop(agora: number): void {
   tutorial.tick();
   miraCentro.classList.toggle('na-mira', partida.naMira || tutorial.naMira);
   camera.rotation.set(mira.pitch * DEG, mira.yaw * DEG, 0);
+  atualizarBarraVida(agora);
   arma.atualizar(dt, mira.yaw, mira.pitch);
   renderer.clear();
   renderer.render(cena, camera);
@@ -514,11 +535,19 @@ partida.ouvinte = (ev, p, restante, fase) => {
     $('hud-score').textContent = String(p.score);
     if (fase.cenario === 'rastreio') {
       $('hud-prec').textContent = pct(p.fracaoNoAlvo);
-      $('hud-sub-dir').textContent = `${(p.noAlvoMs / 1000).toFixed(1)} s`;
+      $('hud-sub-dir').textContent = `${(p.noAlvoMs / 1000).toFixed(1)} s · ${partida.quebrasRastreio} quebrados`;
     } else {
       $('hud-prec').textContent = p.tiros ? pct(p.precisao) : '—';
       $('hud-sub-dir').textContent = `${p.acertos} acertos`;
     }
+  } else if (ev === 'quebra') {
+    hitmarker(false);
+    som.quebra();
+    const a = partida.alvoRastreio;
+    if (a) alvos.faiscar(a);
+    barraVida.classList.remove('quebrou');
+    void barraVida.offsetWidth;                  // reinicia a animação
+    barraVida.classList.add('quebrou');
   } else {
     hitmarker(ev === 'refem');
   }

@@ -128,6 +128,12 @@ export class Alvos {
   estourar(id: number): void {
     const a = this.ativos.get(id);
     if (!a) return;
+    this.faiscar(a);
+    this.remover(id);
+  }
+
+  /** Só as fagulhas, sem remover o alvo (rastreio: o alvo "quebra" e continua andando). */
+  faiscar(a: Alvo): void {
     const centro = a.obj.position.clone();
     const cor = a.classe === 'inimigo' ? COR_ALVO : 0x3aa0ff;
     const ate = performance.now() + 260;
@@ -138,7 +144,6 @@ export class Alvos {
       this.cena.add(m);
       this.fagulhas.push({ obj: m, vel, ate });
     }
-    this.remover(id);
   }
 
   limpar(): void {

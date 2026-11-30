@@ -35,7 +35,7 @@ SYSTEM = (
 )
 
 LIMIAR_SUSPEITA = 0.2      # abaixo disso o coach comenta; a decisão é sempre da equipe
-LIMIAR_RASTREIO = 0.3      # fração do tempo na mira abaixo da qual o rastreio vira o ponto fraco
+LIMIAR_RASTREIO = 0.35     # fração do tempo na mira abaixo da qual o rastreio vira o ponto fraco
 DRILL_PADRAO = {"modo": "aranha", "tamanho_alvo": 1.0, "velocidade": 0, "duracao_s": 30}
 MODOS_DRILL = ("grade", "aranha", "rastreio", "refem")
 

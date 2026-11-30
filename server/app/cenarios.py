@@ -17,8 +17,8 @@ GRADE = {"colunas": 5, "linhas": 4, "yaw0": -20.0, "passo_yaw": 10.0, "pitch0": 
          "dist": 12.0, "raio": 0.42, "vivos": 3}
 ARANHA = {"centro": (0.0, 4.0, 12.0), "yaw_min": 8.0, "yaw_max": 40.0, "pitch_min": -6.0, "pitch_max": 16.0,
           "dist_min": 10.0, "dist_max": 18.0, "raio": 0.35, "vida_ms": 2500.0}
-RASTREIO = {"dist": 12.0, "pitch": 4.0, "yaw_max": 35.0, "raio": 0.55, "trecho_min": 400.0, "trecho_max": 1200.0,
-            "vel_min": 20.0, "vel_max": 45.0, "chance_virar": 0.65}
+RASTREIO = {"dist": 12.0, "pitch": 4.0, "yaw_max": 35.0, "raio": 0.55, "trecho_min": 600.0, "trecho_max": 1500.0,
+            "vel_min": 14.0, "vel_max": 32.0, "chance_virar": 0.55}
 REFEM = {"raio_inimigo": 0.35, "raio_refem": 0.45, "dist_min": 10.0, "dist_max": 18.0, "yaw_max": 45.0,
          "pitch_min": -6.0, "pitch_max": 16.0, "vida_ms": 1600.0, "vida_refem_ms": 1100.0,
          "intervalo_ms": 180.0, "chance_refem": 0.25, "primeiro_spawn_ms": 400.0}

@@ -137,6 +137,15 @@ label.sens input { width: 90px; }
 @media (max-width: 640px) { .grade-stats, .grade-stats.tres { grid-template-columns: repeat(2, 1fr); } .grade-ia { grid-template-columns: 1fr; } }
 body.modo-dataset .tela, body.modo-dataset #toast { display: none !important; }
 #visao-bot { position: fixed; inset: 0; pointer-events: none; z-index: 3; }
+/* Rastreio: barra de vida do alvo (só visual) */
+#barra-vida { position: fixed; width: 78px; height: 8px; transform: translate(-50%, -100%); pointer-events: none; z-index: 4;
+  background: rgba(8, 12, 18, .78); border: 1px solid rgba(24, 207, 255, .35); border-radius: 4px; overflow: hidden; transition: border-color .08s, box-shadow .08s; }
+#barra-vida i { display: block; height: 100%; background: #3f6f80; transform-origin: left center; transition: background .08s; }
+#barra-vida.na-mira { border-color: var(--alvo); box-shadow: 0 0 10px rgba(24, 207, 255, .55); }
+#barra-vida.na-mira i { background: linear-gradient(90deg, #18cfff, #b8f4ff); }
+#barra-vida.quebrou { animation: quebrou .25s ease-out; }
+@keyframes quebrou { 0% { box-shadow: 0 0 0 0 rgba(184, 244, 255, .9); } 100% { box-shadow: 0 0 0 10px rgba(184, 244, 255, 0); } }
+
 #hitmarker { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.8); pointer-events: none; z-index: 6; opacity: 0; transition: opacity .18s, transform .18s; filter: drop-shadow(0 0 2px #000); }
 #hitmarker.ativo { opacity: 1; transform: translate(-50%, -50%) scale(1); transition: none; }
 #hitmarker.refem line { stroke: #ff4b4b; }
