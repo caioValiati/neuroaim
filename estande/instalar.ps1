@@ -18,6 +18,21 @@ function Atualizar-Path {
   if ((Test-Path $o) -and ($env:Path -notlike "*$o*")) { $env:Path += ";$o" }
 }
 function Tem($c) { [bool](Get-Command $c -ErrorAction SilentlyContinue) }
+# O onnxruntime do backend so tem pacote para Python 3.11 a 3.13: procura um desses (pelo launcher py primeiro),
+# mesmo que o "python" padrao da maquina seja mais novo.
+function Achar-Python {
+  if (Tem 'py') {
+    foreach ($v in '3.12', '3.13', '3.11') {
+      $p = (& py "-$v" -c 'import sys; print(sys.executable)' 2>$null | Out-String).Trim()
+      if ($LASTEXITCODE -eq 0 -and $p -and (Test-Path $p)) { return $p }
+    }
+  }
+  if (Tem 'python') {
+    $v = (& python --version 2>&1 | Out-String)
+    if ($v -match 'Python 3\.1[1-3]\.') { return (Get-Command python).Source }
+  }
+  return $null
+}
 
 Passo 'Maquina'
 $c = Get-PSDrive C
@@ -28,14 +43,18 @@ Passo 'Ferramentas (instala com winget o que faltar)'
 $pacotes = [ordered]@{ git = 'Git.Git'; python = 'Python.Python.3.12'; node = 'OpenJS.NodeJS.LTS'; ollama = 'Ollama.Ollama' }
 foreach ($cmd in $pacotes.Keys) {
   Atualizar-Path
-  $ok = Tem $cmd
-  if ($ok -and $cmd -eq 'python') { $v = (& python --version 2>&1 | Out-String); if ($v -notmatch 'Python 3\.(1[1-9])') { $ok = $false } }
+  if ($cmd -eq 'python') { $ok = [bool](Achar-Python) } else { $ok = Tem $cmd }
   if (-not $ok) {
     Write-Host "$cmd ausente: instalando $($pacotes[$cmd])"
     Rodar { winget install -e --id $pacotes[$cmd] --accept-source-agreements --accept-package-agreements --silent }
     Atualizar-Path
   }
-  if (Tem $cmd) { Write-Host ("{0}: {1}" -f $cmd, (& $cmd --version 2>&1 | Select-Object -First 1)) } else { Write-Host "[ERRO] $cmd continua indisponivel" }
+  if ($cmd -eq 'python') {
+    $PyBase = Achar-Python
+    if ($PyBase) { Write-Host ("python: {0} ({1})" -f (& $PyBase --version 2>&1 | Select-Object -First 1), $PyBase) }
+    else { Write-Host '[ERRO] nenhum Python 3.11 a 3.13 disponivel (o onnxruntime do backend nao instala em versoes mais novas)' }
+  }
+  elseif (Tem $cmd) { Write-Host ("{0}: {1}" -f $cmd, (& $cmd --version 2>&1 | Select-Object -First 1)) } else { Write-Host "[ERRO] $cmd continua indisponivel" }
 }
 
 Passo 'Modelo do coach (.gguf)'
@@ -56,8 +75,13 @@ else { Write-Host '[AVISO] .gguf do coach nao encontrado. Rode de novo com -Gguf
 
 Passo 'Backend: ambiente Python e testes'
 Set-Location (Join-Path $Repo 'server')
-if (-not (Test-Path '.venv')) { Rodar { python -m venv .venv } }
 $Py = Join-Path $Repo 'server\.venv\Scripts\python.exe'
+if (Test-Path $Py) {
+  $vv = (& $Py --version 2>&1 | Out-String)
+  if ($vv -notmatch 'Python 3\.1[1-3]\.') { Write-Host "[AVISO] .venv com $($vv.Trim()): recriando com Python 3.11 a 3.13"; Remove-Item -Recurse -Force '.venv' }
+}
+elseif (Test-Path '.venv') { Remove-Item -Recurse -Force '.venv' }
+if (-not (Test-Path '.venv')) { if ($PyBase) { Rodar { & $PyBase -m venv .venv } } else { Write-Host '[ERRO] sem Python compativel, o backend nao foi preparado' } }
 Rodar { & $Py -m pip install -q --disable-pip-version-check -r requirements.txt }
 Rodar { & $Py -m pytest -q -p no:cacheprovider }
 
