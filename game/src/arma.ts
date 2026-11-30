@@ -9,6 +9,7 @@ export interface SkinArma {
   boca?: [number, number, number];        // boca do cano no espaço do modelo (m), onde aparece o clarão
   escala?: number;
   posicao?: [number, number, number];     // ajuste fino na tela (m)
+  clarear?: number;                       // multiplica as cores do modelo (padrão 2,2: o pack é bem escuro)
 }
 const PADRAO: SkinArma = { id: 'blocos', nome: 'Protótipo' };
 
@@ -25,6 +26,7 @@ export class Arma {
   private catalogo: SkinArma[] = [PADRAO];
   private cache = new Map<string, THREE.Object3D>();
   private skin: SkinArma = PADRAO;
+  private semArma = false;
   private clarao: THREE.Sprite;
   private luzClarao: THREE.PointLight;
   private recuo = 0;
@@ -107,11 +109,17 @@ export class Arma {
 
   /** Troca o visual da arma. Modelos carregados ficam em cache; se um falhar, volta para a de blocos. */
   async usar(id: string): Promise<SkinArma> {
-    const skin = this.catalogo.find((a) => a.id === id) ?? PADRAO;
+    // id desconhecido (ex.: uma arma que saiu do catálogo e ficou salva no navegador) -> a primeira do catálogo
+    const skin = this.catalogo.find((a) => a.id === id) ?? this.catalogo[0] ?? PADRAO;
+    this.semArma = skin.id === 'nenhuma';
+    if (this.semArma) {                       // só a mira: nada é desenhado por cima da cena
+      this.skin = skin;
+      return skin;
+    }
     let obj: THREE.Object3D = this.blocos;
     if (skin.id !== 'blocos') {
       try {
-        obj = await this.modeloSkin(skin.id);
+        obj = await this.modeloSkin(skin.id, skin.clarear ?? 2.2);
       } catch {
         return this.usar('blocos');
       }
@@ -135,10 +143,11 @@ export class Arma {
 
   /** Cópia do modelo atual para a vitrine do menu (compartilha geometria e materiais). */
   copiaAtual(): { obj: THREE.Object3D; skin: SkinArma } {
+    if (this.semArma) return { obj: new THREE.Group(), skin: this.skin };
     return { obj: this.modelo.children[0]?.clone(true) ?? new THREE.Group(), skin: this.skin };
   }
 
-  private async modeloSkin(id: string): Promise<THREE.Object3D> {
+  private async modeloSkin(id: string, clarear: number): Promise<THREE.Object3D> {
     const pronto = this.cache.get(id);
     if (pronto) return pronto;
     const cena = (await new GLTFLoader().loadAsync(`/models/armas/${id}.glb`)).scene;
@@ -147,7 +156,7 @@ export class Arma {
       o.frustumCulled = false;
       if (m && 'metalness' in m) {
         // as cores do pack são quase pretas: clareia um pouco e dá brilho de metal para ler bem no cenário escuro
-        m.color.multiplyScalar(2.2);
+        m.color.multiplyScalar(clarear);
         m.metalness = 0.45;
         m.roughness = 0.45;
       }
@@ -164,7 +173,7 @@ export class Arma {
   }
 
   desenhar(renderer: THREE.WebGLRenderer): void {
-    if (!this.visivel) return;
+    if (!this.visivel || this.semArma) return;
     renderer.clearDepth();
     renderer.render(this.cena, this.camera);
   }

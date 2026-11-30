@@ -103,7 +103,7 @@ Não há movimentação: todos jogam do mesmo ponto, o que deixa o ranking justo
 
 No menu, **"Primeira vez? Tutorial de 45 s"** ensina a olhar com o mouse, quebrar esferas e acompanhar um alvo que anda. O tutorial roda só no navegador e não conta para nada.
 
-No menu dá para **escolher a arma** (pistola, revólver, submetralhadora, fuzil, bullpup, escopeta, sniper ou a de blocos). É só o visual: o tiro, a mira e a pontuação são iguais para todas, e a escolha fica salva no navegador. Modelos do *Ultimate Gun Pack* (Quaternius, CC0), convertidos por `game/scripts/preparar_armas.py`; escala e posição de cada uma ficam em `game/public/models/armas/armas.json`.
+No menu dá para **escolher a arma** (3 pistolas, 2 fuzis ou "sem arma", só com a mira). É só o visual: o tiro, a mira e a pontuação são iguais para todas, e a escolha fica salva no navegador. Modelos do *Ultimate Gun Pack* (Quaternius, CC0), convertidos por `game/scripts/preparar_armas.py`; escala e posição de cada uma ficam em `game/public/models/armas/armas.json`.
 
 O anti-cheat nunca acusa ninguém na tela: abaixo de 50% de "humano" o resultado aparece como "Inconclusivo" ou "Movimento atípico", e quem decide é a equipe.
 

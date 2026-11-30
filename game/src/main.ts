@@ -103,7 +103,7 @@ const modoDataset = new URLSearchParams(location.search).has('dataset');
 if (modoDataset) {
   document.body.classList.add('modo-dataset');
   // ?arma=<id>: arma que aparece nos quadros (para conferir o YOLO com cada visual)
-  const idArma = new URLSearchParams(location.search).get('arma') ?? 'blocos';
+  const idArma = new URLSearchParams(location.search).get('arma') ?? '';   // vazio = a primeira do catálogo
   const pronto = Promise.all([alvos.carregarModelos(), arma.carregarCatalogo().then(() => arma.usar(idArma))]);
   (window as unknown as { neuroaimDataset: unknown }).neuroaimDataset = {
     quadro: async (seed: number) => {
@@ -201,7 +201,8 @@ let vitrine: Vitrine | null = null;
 async function escolherArma(id: string): Promise<void> {
   const skin = await arma.usar(id);
   arma.aquecer(renderer);
-  $('arma-nome').textContent = skin.nome;
+  $('arma-nome').textContent = skin.id === 'nenhuma' ? 'Sem arma · só a mira' : skin.nome;
+  $('seletor-arma').classList.toggle('sem-arma', skin.id === 'nenhuma');
   try { localStorage.setItem(CHAVE_ARMA, skin.id); } catch { /* sem armazenamento: só não lembra */ }
   vitrine ??= new Vitrine($<HTMLCanvasElement>('arma-vitrine'));
   vitrine.mostrar(arma.copiaAtual().obj);
@@ -209,8 +210,8 @@ async function escolherArma(id: string): Promise<void> {
 if (!modoDataset) {
   void arma.carregarCatalogo().then((lista) => {
     armas = lista;
-    let salva = 'blocos';
-    try { salva = localStorage.getItem(CHAVE_ARMA) ?? 'blocos'; } catch { /* idem */ }
+    let salva = '';
+    try { salva = localStorage.getItem(CHAVE_ARMA) ?? ''; } catch { /* idem */ }
     $('seletor-arma').classList.toggle('oculto', armas.length < 2);
     return escolherArma(salva);
   });

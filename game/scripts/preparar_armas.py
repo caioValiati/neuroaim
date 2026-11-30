@@ -19,13 +19,12 @@ import trimesh
 # id do arquivo -> (nome no jogo, comprimento em metros, escala na tela, deslocamento na tela em m)
 ARMAS = {
     "Pistol_1": ("Pistola", 0.20, 1.0, [0, 0, 0]),
-    "Revolver_2": ("Revólver", 0.24, 1.0, [0, 0, 0]),
-    "SubmachineGun_2": ("Submetralhadora", 0.36, 1.0, [0, 0, 0]),
+    "Pistol_3": ("Pistola II", 0.21, 1.0, [0, 0, 0]),
+    "Pistol_6": ("Pistola III", 0.22, 1.0, [0, 0, 0]),
     "AssaultRifle_1": ("Fuzil", 0.62, 1.0, [0, 0, 0]),
-    "Bullpup_1": ("Bullpup", 0.62, 0.8, [0.02, -0.01, 0]),
-    "Shotgun_SawedOff": ("Escopeta", 0.45, 1.0, [0, 0, 0]),
-    "SniperRifle_1": ("Sniper", 0.85, 0.9, [0, 0, 0]),
+    "AssaultRifle2_1": ("Fuzil II", 0.62, 1.0, [0, 0, 0]),
 }
+CLAREAR = {"AssaultRifle2_1": 4.5}        # modelos escuros demais para o cenário (padrão do jogo: 2,2)
 SAIDA = Path(__file__).resolve().parents[1] / "public" / "models" / "armas"
 
 
@@ -53,12 +52,17 @@ def preparar(obj: Path, comprimento: float) -> tuple[trimesh.Scene, list[float]]
 def main() -> None:
     pasta = Path(sys.argv[1])
     SAIDA.mkdir(parents=True, exist_ok=True)
-    catalogo = [{"id": "blocos", "nome": "Protótipo"}]
+    catalogo = []
     for id_, (nome, comp, escala, posicao) in ARMAS.items():
         cena, boca = preparar(pasta / f"{id_}.obj", comp)
         cena.export(SAIDA / f"{id_}.glb")
-        catalogo.append({"id": id_, "nome": nome, "boca": boca, "escala": escala, "posicao": posicao})
+        catalogo.append({"id": id_, "nome": nome, "boca": boca, "escala": escala, "posicao": posicao,
+                         **({"clarear": CLAREAR[id_]} if id_ in CLAREAR else {})})
         print(f"{id_:18s} {nome:16s} boca z={boca[2]:.3f} m  {(SAIDA / f'{id_}.glb').stat().st_size // 1024} KB")
+    catalogo.append({"id": "nenhuma", "nome": "Sem arma"})          # só a mira
+    for velho in SAIDA.glob("*.glb"):                                 # remove modelos que saíram do catálogo
+        if velho.stem not in ARMAS:
+            velho.unlink()
     (SAIDA / "armas.json").write_text(json.dumps(catalogo, ensure_ascii=False, indent=1), encoding="utf-8")
     (SAIDA / "LICENCA.txt").write_text("Ultimate Gun Pack, por Quaternius (quaternius.com). Licença CC0 1.0 (domínio público).\n", encoding="utf-8")
 

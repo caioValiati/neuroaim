@@ -31,6 +31,7 @@ export class Vitrine {
 
   mostrar(obj: THREE.Object3D): void {
     this.pivo.clear();
+    if (!obj.children.length && !(obj as THREE.Mesh).isMesh) return;      // "sem arma": vitrine vazia
     const caixa = new THREE.Box3().setFromObject(obj);
     const centro = caixa.getCenter(new THREE.Vector3());
     const tam = caixa.getSize(new THREE.Vector3());
