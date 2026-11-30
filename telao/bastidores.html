@@ -514,7 +514,11 @@
     // ------------------------------------------------------------ WebSocket
     function conectar() {
       const ws = new WebSocket(api.replace(/^http/, 'ws') + '/ws/telao');
-      ws.onopen = () => { $('conexao').textContent = 'ao vivo'; };
+      ws.onopen = () => { $('conexao').textContent = 'ao vivo'; if (reconexao) recarregarEstado(true); reconexao = true; };
+      // o servidor manda algo (nem que seja um ping) a cada 10 s; 25 s de silêncio = conexão morta: reconecta
+      let vigia = setTimeout(() => ws.close(), 25000);
+      ws.addEventListener('message', () => { clearTimeout(vigia); vigia = setTimeout(() => ws.close(), 25000); });
+      ws.addEventListener('close', () => clearTimeout(vigia));
       ws.onclose = () => { $('conexao').textContent = `sem conexão com ${api}: reconectando…`; setTimeout(conectar, 1500); };
       ws.onmessage = (ev) => {
         const m = JSON.parse(ev.data);
@@ -551,11 +555,15 @@
     function loop() { if (modoMira === 'vivo') desenharVivo(); requestAnimationFrame(loop); }
     window.addEventListener('resize', desenharTudo);
 
-    // Recarregou a página no meio do evento: mostra a última partida e o custo acumulado
-    fetch(api + '/api/bastidores/ultima').then(r => r.ok ? r.json() : null).then(b => {
-      if (b && !vivo.sid) { mostrarBastidores(b); desenharCoach(b.coach); fluxo('pronto'); }
-    }).catch(() => {});
-    fetch(api + '/api/tco').then(r => r.ok ? r.json() : null).then(t => t && desenharTCO(t)).catch(() => {});
+    // Recarregou a página (ou reconectou) no meio do evento: mostra a última partida e o custo acumulado
+    let reconexao = false;
+    function recarregarEstado(forcar = false) {
+      fetch(api + '/api/bastidores/ultima').then(r => r.ok ? r.json() : null).then(b => {
+        if (b && (forcar || !vivo.sid)) { mostrarBastidores(b); desenharCoach(b.coach); fluxo('pronto'); }
+      }).catch(() => {});
+      fetch(api + '/api/tco').then(r => r.ok ? r.json() : null).then(t => t && desenharTCO(t)).catch(() => {});
+    }
+    recarregarEstado();
     conectar();
     desenharTudo();
     loop();

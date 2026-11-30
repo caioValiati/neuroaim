@@ -258,6 +258,10 @@
     function conectar() {
       const ws = new WebSocket(wsUrl);
       ws.onopen = () => { $('conexao').textContent = 'conectado'; };
+      // o servidor manda algo (nem que seja um ping) a cada 10 s; 25 s de silêncio = conexão morta: reconecta
+      let vigia = setTimeout(() => ws.close(), 25000);
+      ws.addEventListener('message', () => { clearTimeout(vigia); vigia = setTimeout(() => ws.close(), 25000); });
+      ws.addEventListener('close', () => clearTimeout(vigia));
       ws.onclose = () => { $('conexao').textContent = 'sem conexão · reconectando…'; ocioso(); setTimeout(conectar, 1500); };
       ws.onmessage = (ev) => {
         const m = JSON.parse(ev.data);

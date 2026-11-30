@@ -71,18 +71,35 @@ app.add_middleware(SoTelaoNaRede)
 
 # ---------------------------------------------------------------- telão (broadcast)
 class Telao:
+    """Envia os eventos ao vivo para os telões.
+
+    Cada telão tem a própria fila e a própria tarefa de envio: um telão lento ou com a conexão caída (Wi-Fi, hotspot)
+    nunca trava a partida, e quando a fila enche o que sai primeiro são as amostras de mira (as mais numerosas).
+    A cada 10 s vai um "ping": o telão que ficar 25 s sem receber nada reconecta sozinho.
+    """
+    FILA = 300
+
     def __init__(self) -> None:
-        self.conexoes: set[WebSocket] = set()
+        self.conexoes: dict[WebSocket, asyncio.Queue] = {}
+
+    def conectar(self, ws: WebSocket) -> asyncio.Queue:
+        fila: asyncio.Queue = asyncio.Queue(self.FILA)
+        self.conexoes[ws] = fila
+        return fila
+
+    def desconectar(self, ws: WebSocket) -> None:
+        self.conexoes.pop(ws, None)
 
     async def enviar(self, msg: dict) -> None:
-        mortas = []
-        for ws in list(self.conexoes):
-            try:
-                await ws.send_json(msg)
-            except Exception:
-                mortas.append(ws)
-        for ws in mortas:
-            self.conexoes.discard(ws)
+        for ws, fila in list(self.conexoes.items()):
+            if fila.full():
+                if msg.get("tipo") == "mira_ao_vivo":
+                    continue                       # descarta amostra de mira antes de qualquer outra coisa
+                try:
+                    fila.get_nowait()              # abre espaço jogando fora o mais antigo
+                except asyncio.QueueEmpty:
+                    pass
+            fila.put_nowait(msg)
 
     async def ranking(self) -> None:
         await self.enviar({"tipo": "ranking", "top": db.ranking(10)})
@@ -335,14 +352,29 @@ def _finalizar(sessao: dict, eventos: list[dict]) -> tuple[dict, list[dict]]:
 @app.websocket("/ws/telao")
 async def ws_telao(ws: WebSocket):
     await ws.accept()
-    telao.conexoes.add(ws)
-    await ws.send_json({"tipo": "ranking", "top": db.ranking(10)})
-    await ws.send_json(bastidores.tco(db.coach_usos()))
-    try:
+    fila = telao.conectar(ws)
+    await fila.put({"tipo": "ranking", "top": db.ranking(10)})
+    await fila.put(bastidores.tco(db.coach_usos()))
+
+    async def enviar() -> None:
         while True:
-            await ws.receive_text()  # mantém a conexão; o telão não envia nada útil
-    except WebSocketDisconnect:
-        telao.conexoes.discard(ws)
+            try:
+                msg = await asyncio.wait_for(fila.get(), timeout=10)
+            except asyncio.TimeoutError:
+                msg = {"tipo": "ping"}             # sinal de vida para o telão
+            await ws.send_json(msg)
+
+    async def receber() -> None:
+        while True:
+            await ws.receive_text()                # o telão não envia nada útil; serve para notar a desconexão
+
+    tarefas = [asyncio.create_task(enviar()), asyncio.create_task(receber())]
+    try:
+        await asyncio.wait(tarefas, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for t in tarefas:
+            t.cancel()
+        telao.desconectar(ws)
 
 
 # Telão estático em /telao (página única)
