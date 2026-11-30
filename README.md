@@ -39,6 +39,13 @@ powershell -ExecutionPolicy Bypass -File estande\iniciar.ps1 -Pin 1234
 powershell -ExecutionPolicy Bypass -File estande\iniciar.ps1 -Pin 1234 -ZerarRanking
 ```
 
+**Telões em outro notebook (sem segundo monitor):** rode `estande\iniciar.ps1 -Pin 1234 -Rede` no notebook do jogo.
+O backend abre na rede local (a primeira vez pede permissão de administrador para liberar a porta 8000 no firewall) e o
+script mostra os endereços para abrir no outro notebook, como `http://192.168.x.x:8000/telao/` e `.../telao/bastidores.html`.
+Fora do notebook do jogo o backend só serve o telão (leitura): cadastro, partidas, validação e exportação de contatos
+respondem 403. Os dois precisam estar na mesma rede; Wi-Fi de faculdade costuma isolar os aparelhos, então o mais
+garantido é ligar o Hotspot móvel do Windows no notebook do jogo (ou o roteador de um celular) e conectar o outro nele.
+
 Passo a passo manual, se preferir. Requisitos: Python 3.11+, Node 20+ e, para o coach SLM, o [Ollama](https://ollama.com).
 
 ```bat

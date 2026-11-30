@@ -41,6 +41,33 @@ def _aquecer_coach() -> None:
 app = FastAPI(title="NeuroAim", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 
+# Outro computador na rede (ex.: o notebook que mostra o telão) só pode LER o telão. Cadastro, partidas, validação e
+# exportação de contatos ficam restritos ao próprio notebook do jogo, mesmo com o backend aberto na rede (--host 0.0.0.0).
+LIBERADO_NA_REDE = ("/telao", "/ws/telao", "/api/bastidores/", "/api/tco", "/api/leaderboard", "/api/health")
+LOCAIS = {"127.0.0.1", "::1", "localhost", "testclient"}
+
+
+class SoTelaoNaRede:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] in ("http", "websocket"):
+            host = (scope.get("client") or ("",))[0]
+            caminho = scope.get("path", "")
+            leitura = scope["type"] == "websocket" or scope.get("method") in ("GET", "HEAD", "OPTIONS")
+            if host not in LOCAIS and not (leitura and caminho.startswith(LIBERADO_NA_REDE)):
+                if scope["type"] == "websocket":
+                    await send({"type": "websocket.close", "code": 1008})
+                    return
+                await send({"type": "http.response.start", "status": 403, "headers": [(b"content-type", b"text/plain; charset=utf-8")]})
+                await send({"type": "http.response.body", "body": "Fora deste computador, só o telão.".encode()})
+                return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(SoTelaoNaRede)
+
 
 # ---------------------------------------------------------------- telão (broadcast)
 class Telao:
